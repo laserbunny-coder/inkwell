@@ -136,7 +136,8 @@ try {
     // Out of sight but still picked: the bar names it, and Ctrl + Up takes it further.
     assert.equal(await p.locator('.zm-mb-name').isVisible(), true);
     await p.keyboard.press('Control+ArrowUp');
-    await p.waitForFunction(() => /month/i.test(document.querySelector('.toast')?.textContent || ''));
+    // The toast names the month ("This month", or "Sometime in December" when the week runs into it), so check the line itself.
+    await p.waitForFunction(() => window.__plan.items.find((x) => /Pay the rent/.test(x.row.text))?.task.span?.kind === 'month');
     r = await task(p, 'Pay the rent');
     assert.equal(r.span?.kind, 'month');
     // Undo puts it back to the week.
