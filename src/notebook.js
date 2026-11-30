@@ -155,12 +155,20 @@ export class Notebook {
     // A tap or click on the empty space below the lines starts a new line
     // there, on the page itself (Nov 30 2026, his note: on a page with only
     // the Journal there was no quick way to write anything that isn't journal).
+    // The press has to start there too: a tap that closes something on top
+    // (a Ctrl + K result, a menu) must not fall through and add a line.
+    const emptyBelow = (e) => {
+      if (e.button || this.zoom || !this.page) return false;
+      if (e.target.closest('#outline-editor .ProseMirror li, button, a, input, label, .nb-head, #nb-kind, #nb-zoom, .backlinks, .links-chip, .tp-switch, .plan')) return false;
+      return e.clientY > this.editor.view.dom.getBoundingClientRect().bottom;
+    };
+    let pressedBelow = false;
+    $('.notebook').addEventListener('pointerdown', (e) => { pressedBelow = emptyBelow(e); });
     $('.notebook').addEventListener('click', (e) => {
-      if (e.button || e.defaultPrevented || this.zoom || !this.page) return;
-      if (e.target.closest('#outline-editor .ProseMirror li, button, a, input, label, .nb-head, #nb-kind, #nb-zoom, .backlinks, .links-chip, .tp-switch, .plan')) return;
-      const dom = this.editor.view.dom;
-      if (e.clientY <= dom.getBoundingClientRect().bottom) return;
-      if (!getSelection()?.isCollapsed && dom.contains(getSelection().anchorNode)) return;
+      const ok = pressedBelow && !e.defaultPrevented && emptyBelow(e);
+      pressedBelow = false;
+      if (!ok) return;
+      if (!getSelection()?.isCollapsed && this.editor.view.dom.contains(getSelection().anchorNode)) return;
       this.lineBelow();
     });
     const title = $('#nb-title');

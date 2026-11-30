@@ -214,7 +214,8 @@ try {
   const tapBelow = async (pg, how) => {
     const box = await pg.evaluate(() => { const r = document.querySelector('#outline-editor .ProseMirror').getBoundingClientRect(); return { x: r.left + 40, y: Math.min(r.bottom + 60, innerHeight - 30) }; });
     if (how === 'tap') await pg.touchscreen.tap(box.x, box.y); else await pg.mouse.click(box.x, box.y);
-    await sleep(300);
+    // The caret sits on an empty top-level line before anything is typed.
+    await pg.waitForFunction(() => { const n = getSelection()?.anchorNode; const li = (n?.nodeType === 1 ? n : n?.parentElement)?.closest('li'); return !!li && li.parentElement.parentElement.classList.contains('ProseMirror') && !li.dataset.journal && !li.textContent; }, null, { timeout: 5000 });
   };
   const topLevel = (pg) => pg.evaluate(() => [...document.querySelectorAll('#outline-editor .ProseMirror > ul > li')].map((li) => li.querySelector(':scope > p')?.firstChild?.textContent || ''));
   await check('clicking the empty space below the lines starts a new line that isn’t journal (desktop)', async () => {
