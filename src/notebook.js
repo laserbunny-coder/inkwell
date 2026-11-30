@@ -1,4 +1,5 @@
 import { Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { AltMark } from './alts.js';
 import { LinkCatch } from './linkcatch.js';
@@ -151,6 +152,17 @@ export class Notebook {
     $('#nb-today').addEventListener('click', () => this.openDay());
     $('#nb-date').addEventListener('change', (e) => { if (e.target.value) this.openDay(e.target.value); });
     $('#nb-links').addEventListener('click', () => $('.backlinks').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    // A tap or click on the empty space below the lines starts a new line
+    // there, on the page itself (Nov 30 2026, his note: on a page with only
+    // the Journal there was no quick way to write anything that isn't journal).
+    $('.notebook').addEventListener('click', (e) => {
+      if (e.button || e.defaultPrevented || this.zoom || !this.page) return;
+      if (e.target.closest('#outline-editor .ProseMirror li, button, a, input, label, .nb-head, #nb-kind, #nb-zoom, .backlinks, .links-chip, .tp-switch, .plan')) return;
+      const dom = this.editor.view.dom;
+      if (e.clientY <= dom.getBoundingClientRect().bottom) return;
+      if (!getSelection()?.isCollapsed && dom.contains(getSelection().anchorNode)) return;
+      this.lineBelow();
+    });
     const title = $('#nb-title');
     title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.editor.commands.focus('start'); } });
     title.addEventListener('blur', () => this.rename(title.textContent.trim()));
@@ -228,6 +240,25 @@ export class Notebook {
     const eid = this.currentLine();
     if (eid) this.editor.view.dispatch(this.editor.state.tr.setMeta(foldKey, { fold: eid }));
     this.editor.commands.focus();
+  }
+
+  // The caret on a new line at the very end of the page, outside the Journal:
+  // the last line itself when it's already empty and stands alone.
+  lineBelow() {
+    const { state } = this.editor;
+    const list = state.doc.firstChild;
+    if (list?.type.name !== 'bulletList') return;
+    const last = list.lastChild;
+    const end = list.nodeSize - 1; // just inside the list's closing
+    if (last && !last.attrs.journal && !last.firstChild.content.size && last.childCount === 1) {
+      this.editor.chain().focus().setTextSelection(end - 2).scrollIntoView().run();
+      return;
+    }
+    const { listItem, paragraph } = state.schema.nodes;
+    const tr = state.tr.insert(end, listItem.create(null, paragraph.create()));
+    tr.setSelection(TextSelection.create(tr.doc, end + 2)).scrollIntoView();
+    this.editor.view.dispatch(tr);
+    this.editor.view.focus();
   }
 
   zoomTo(eid) {

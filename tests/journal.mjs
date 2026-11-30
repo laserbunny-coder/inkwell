@@ -208,7 +208,33 @@ try {
     assert.ok(w > 700, `Week is still wide (${w})`);
   });
 
-  await check('on a phone: no plan on the Page, faces in the same place, All journals showing, no sideways scroll on the Journal page', async () => {
+  // Nov 30 2026, his note from Android: on a page with only the Journal there
+  // was no quick way to start a line that isn't journal. A tap or click on the
+  // empty space below the lines starts a new top-level line there.
+  const tapBelow = async (pg, how) => {
+    const box = await pg.evaluate(() => { const r = document.querySelector('#outline-editor .ProseMirror').getBoundingClientRect(); return { x: r.left + 40, y: Math.min(r.bottom + 60, innerHeight - 30) }; });
+    if (how === 'tap') await pg.touchscreen.tap(box.x, box.y); else await pg.mouse.click(box.x, box.y);
+    await sleep(300);
+  };
+  const topLevel = (pg) => pg.evaluate(() => [...document.querySelectorAll('#outline-editor .ProseMirror > ul > li')].map((li) => li.querySelector(':scope > p')?.firstChild?.textContent || ''));
+  await check('clicking the empty space below the lines starts a new line that isn’t journal (desktop)', async () => {
+    const d = isoOf(new Date(Date.now() + 5 * 864e5));
+    await toDay(p, d);
+    await tapBelow(p, 'click');
+    await p.keyboard.type('Below the journal');
+    await sleep(900);
+    assert.deepEqual(await topLevel(p), ['Journal', 'Below the journal']);
+    const row = (await all(p)).find((r) => r.text === 'Below the journal');
+    assert.equal(row?.parent_id, `day-${d}`, 'a top-level line on the day, not under Journal');
+    // A click makes a new line; a second one reuses the empty last line instead of stacking blanks.
+    await tapBelow(p, 'click');
+    await tapBelow(p, 'click');
+    await p.keyboard.type('Second');
+    await sleep(600);
+    assert.deepEqual(await topLevel(p), ['Journal', 'Below the journal', 'Second']);
+  });
+
+  await check('on a phone: no plan on the Page, faces in the same place, All journals showing, no sideways scroll on the Journal page, tap below starts a line', async () => {
     const pctx = await browser.newContext({ ...devices['Pixel 7'], colorScheme: 'dark' });
     const ph = await open(pctx);
     await toDay(ph);
@@ -222,6 +248,14 @@ try {
     await go(ph, { view: 'journal' });
     await ph.waitForSelector('#journal-sheet .jp-find');
     assert.ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+    // A tap under the lines on a journal-only page starts a line that isn't journal.
+    const d = isoOf(new Date(Date.now() + 6 * 864e5));
+    await toDay(ph, d);
+    await tapBelow(ph, 'tap');
+    await ph.keyboard.type('Phone line');
+    await sleep(900);
+    assert.deepEqual(await topLevel(ph), ['Journal', 'Phone line']);
+    assert.equal((await all(ph)).find((r) => r.text === 'Phone line')?.parent_id, `day-${d}`);
     await pctx.close();
   });
 
