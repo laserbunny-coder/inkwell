@@ -227,7 +227,7 @@ export class Plan {
     }
     if (!this.dayShown && !this.pageShown && !this.stepsShown) return;
     const turn = (this.turn = (this.turn || 0) + 1);
-    const [items, settings, areaList] = await Promise.all([loadTasks(undefined, { withAway: this.stepsShown && !this.dayShown && !this.pageShown }), planSettings(), this.pageShown && this.tab === 'week' ? areas() : null]);
+    const [items, settings, areaList] = await Promise.all([loadTasks(undefined, { withAway: this.stepsShown && !this.dayShown && !this.pageShown }), planSettings(), this.pageShown && ['week', 'ahead'].includes(this.tab) ? areas() : null]);
     if (turn !== this.turn) return;
     // Lines that come by themselves each day (Training, Part 6): once made, look again.
     if (this.hooks.daily && !this.dailying) {
@@ -1514,6 +1514,20 @@ export class Plan {
     wrap.append(top, this.shelfEl());
     this.sheet.replaceChildren(head, wrap);
     this.restore(this.sheet, held);
+  }
+
+  // A task's colour (Part 3): its project's area's, or the nearest area
+  // above that has one; a task in no project wears the "Not in a project" one.
+  areaColour(i) {
+    const byId = new Map((this.areaList || []).map((a) => [a.id, a]));
+    if (!i.world) return this.looseColour || '';
+    for (let id = i.world.area_id, n = 0; id && n < 12; n += 1) {
+      const a = byId.get(id);
+      if (!a) break;
+      if (a.fields?.color) return a.fields.color;
+      id = a.parent_id;
+    }
+    return '';
   }
 
   // The top of Week and Month: the month's name (a way to Month), the week's

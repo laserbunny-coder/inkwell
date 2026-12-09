@@ -90,7 +90,7 @@ export function drawMonth(plan) {
       if (grid.classList.contains('dots')) {
         // A phone: a dot a line (filled when done); a tap goes into the day.
         const dots = make('span', 'pm-dots');
-        for (const i of lines.slice(0, 6)) dots.append(make('i', i.row.fields?.done ? 'on' : ''));
+        for (const i of lines.slice(0, 6)) { const dt = make('i', i.row.fields?.done ? 'on' : ''); const c = plan.areaColour(i); if (c) dt.style.setProperty('--ac', c); dots.append(dt); }
         if (lines.length > 6) dots.append(make('em', '', `+${lines.length - 6}`));
         l.append(dots);
         for (const i of lines) { const c = plan.chip(i, { small: true }); c.classList.add('pm-hid'); l.append(c); }
