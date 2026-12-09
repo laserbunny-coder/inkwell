@@ -233,7 +233,18 @@ html:not(.tc-off) .sf-col.sf-area { border-top: 3px solid var(--ac, var(--line))
 .cp-sw:hover, .cp-sw:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--muted); outline: none; }
 .cp-sw.current { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .cp-sw.none { background: linear-gradient(135deg, transparent 45%, var(--faint) 45%, var(--faint) 55%, transparent 55%); border-color: var(--faint); }
-.cp-custom { display: flex; gap: 6px; }
+.cp-custom { display: flex; gap: 6px; align-items: center; }
+.cp-grid.cp-more { grid-template-columns: repeat(12, 18px); gap: 5px; }
+.cp-more .cp-sw { width: 18px; height: 18px; border-width: 1px; }
+.cp-label { color: var(--muted); font: 12px var(--ui); }
+.cp-any { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.cp-pad { position: relative; height: 130px; border-radius: 8px; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue, red)); }
+.cp-dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; }
+.cp-hue { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; margin: 0; border-radius: 99px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); touch-action: none; }
+.cp-hue::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; background: transparent; box-shadow: 0 0 0 1px rgba(0,0,0,.5); cursor: pointer; }
+.cp-hue::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; background: transparent; }
+.cp-prev { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); }
+@media (--touch) { .cp-grid.cp-more { grid-template-columns: repeat(8, 26px); gap: 7px; } .cp-more .cp-sw { width: 26px; height: 26px; } .cp-pad { height: 160px; } .cp-hue { height: 22px; } .cp-hue::-webkit-slider-thumb { width: 26px; height: 26px; } }
 .cp-custom input { flex: 1; min-width: 0; font: 13px var(--ui); padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); }
 @media (--touch) { .cp-grid { grid-template-columns: repeat(5, 36px); } .cp-sw { width: 36px; height: 36px; } }
 

@@ -560,6 +560,27 @@ try {
     await settle(page);
     const c = await page.evaluate(() => { const t = [...document.querySelectorAll('#plan-sheet .pw-task')].find((x) => /Call Dana/.test(x.textContent)); return getComputedStyle(t.querySelector('.pw-ring')).borderTopColor; });
     assert.equal(c, 'rgb(232, 226, 214)');
+    // Any colour: the hue strip, then a press at the square's top right corner, then Use.
+    await page.locator('#plan-sheet .sf-ch', { hasText: 'Filmmaking' }).click({ button: 'right' });
+    await page.locator('.pop-menu .pop-item', { hasText: 'Colour' }).click();
+    assert.equal(await page.locator('.pop-menu .cp-more .cp-sw').count(), 24);
+    await page.locator('.pop-menu .cp-hue').evaluate((r) => { r.value = '210'; r.dispatchEvent(new Event('input', { bubbles: true })); });
+    const pad = await page.locator('.pop-menu .cp-pad').boundingBox();
+    await page.mouse.move(pad.x + pad.width - 1, pad.y + 1);
+    await page.mouse.down();
+    await page.mouse.move(pad.x + pad.width * 0.6, pad.y + pad.height * 0.3, { steps: 4 });
+    await page.mouse.up();
+    const hex = await page.locator('.pop-menu .cp-custom input').inputValue();
+    assert.match(hex, /^#[0-9A-F]{6}$/);
+    assert.notEqual(hex, '#1F6F64');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/colour-picker.png` });
+    await page.locator('.pop-menu .cp-custom button').click();
+    await page.waitForFunction((h) => true, hex);
+    await settle(page);
+    assert.equal((await get(page, 'area-filmmaking')).fields.color, hex);
+    await page.keyboard.press('Control+z');
+    await settle(page);
+    assert.equal((await get(page, 'area-filmmaking')).fields.color, '#1F6F64');
   });
 
   await check('Look panel: Colour on tasks (Edge) and Weeks start on (Monday)', async () => {
