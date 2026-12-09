@@ -8,7 +8,8 @@ import { titleOf, dayId } from '../notebook.js';
 import { isLife, personalArea } from '../pages.js';
 import { inPane, host as paneHost } from '../panes.js';
 import { sharesOf } from '../sharelink.js';
-import { isFinished, areas, bookType, hasManuscript, kindName, newArea, pagesIn, bookOf, stats, ago, changeType, worlds, worldOf, newPiece, piecesIn, worldTree, usedLabels, SHAPES, shapeOf, levelsOf, nextLevel, FORMATS, formatName, defaultLabel, stageOf, allSets, addOwnWorkflow, dropOwnWorkflow, setById, stageSetOf, stagesIn, stagesOf } from '../library.js';
+import { isFinished, areas, bookType, hasManuscript, kindName, newArea, pagesIn, bookOf, stats, ago, changeType, worlds, worldOf, newPiece, piecesIn, worldTree, usedLabels, SHAPES, shapeOf, levelsOf, nextLevel, FORMATS, formatName, defaultLabel, stageOf, allSets, addOwnWorkflow, dropOwnWorkflow, setById, stageSetOf, stagesIn, stagesOf, setAreaColor } from '../library.js';
+import { swatches } from '../colourpick.js';
 import { make } from '../dom.js';
 import { isoToday } from '../dates.js';
 import { addCommands } from './commandlist.js';
@@ -29,6 +30,7 @@ import { hstrip } from './historyview.js';
 import { writing } from './commands.js';
 import { menuSpot, showClaudeKnows } from './quickinserts.js';
 import { openTalk } from './beside.js';
+import { plan } from './talking.js';
 
 // ---------- tidying up: rename, move, change kind, the Trash ----------
 
@@ -724,6 +726,7 @@ async function areaMenu(area) {
   return [
     { label: 'Open', run: () => go({ view: 'library', area: a.id }) },
     { label: 'Rename…', run: () => rename(a) },
+    { label: 'Colour', sub: [{ el: swatches(a.fields?.color, async (c) => { await setAreaColor(a.id, c); await refreshViews(); plan?.refresh?.(); toast(`${a.title || 'The area'}: its colour changed`); }) }] },
     { label: 'New area inside', run: async () => { const t = await askText({ title: `New area inside ${a.title}`, ok: 'Add' }); if (t) { const n = await newArea(t, a.id); await go({ view: 'library', area: n.id }); } } },
     ...(await stepItems(a)),
     { label: 'Move inside', sub: [{ label: 'Top level', current: !a.parent_id, run: () => moveArea(a, null) }, ...(await areaOptions(all)).filter(([id]) => !mine.has(id)).map(([id, label]) => ({ label: label.trim(), current: a.parent_id === id, run: () => moveArea(a, id) }))] },

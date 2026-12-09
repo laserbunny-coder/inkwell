@@ -19,7 +19,7 @@ const STARTER_AREAS = [
   { id: 'area-business', title: 'Business', color: '#5B6E8C' },
   { id: 'area-personal', title: 'Personal', color: '#8C5B7A' }
 ];
-const PALETTE = ['#9A4A2E', '#1F6F64', '#5B6E8C', '#8C5B7A', '#8C7A5B', '#4E6B3A', '#7A5BA8', '#A8743A'];
+export const PALETTE = ['#9A4A2E', '#1F6F64', '#5B6E8C', '#8C5B7A', '#8C7A5B', '#4E6B3A', '#7A5BA8', '#A8743A'];
 
 export async function ensureAreas() {
   if (!(await getMeta('areasSeeded'))) {
@@ -229,9 +229,21 @@ export async function newShaped(shape, title, areaId, type = 'novel') {
 
 export const areaColor = (a) => a?.fields?.color || '#A39A8B';
 
+// An area's colour (on its tasks, its column, its dot in the Library).
+export async function setAreaColor(id, color) {
+  const a = await getEntry(id);
+  if (!a) return null;
+  const row = { ...a, fields: { ...(a.fields || {}), color }, updated_at: Date.now() };
+  await putEntries([row]);
+  return row;
+}
+
 export async function newArea(title, parentId = null) {
   const all = await areas();
-  const area = entry('area', { id: newId('ar'), title, parent_id: parentId, sort: all.length + 1, fields: { color: PALETTE[all.length % PALETTE.length] } });
+  // A colour no area has yet, while there is one (Dec 2026).
+  const used = new Set(all.map((a) => String(a.fields?.color || '').toUpperCase()));
+  const color = PALETTE.find((c) => !used.has(c.toUpperCase())) || PALETTE[all.length % PALETTE.length];
+  const area = entry('area', { id: newId('ar'), title, parent_id: parentId, sort: all.length + 1, fields: { color } });
   await putEntries([area]);
   return area;
 }

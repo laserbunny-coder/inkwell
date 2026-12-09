@@ -117,6 +117,8 @@ import { besideItem, paneMoves, panes, wireBeside } from './app/beside.js';
 import { wireZoom } from './app/zoom.js';
 import { wireSeats } from './app/seats.js';
 import { PREVIEW } from './preview.js';
+import { applyTaskColour } from './colourpick.js';
+applyTaskColour(); // the area colours on tasks, as this device shows them
 
 const $ = (s) => document.querySelector(s);
 const body = document.body;

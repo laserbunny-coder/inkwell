@@ -395,6 +395,51 @@ try {
     await settle(page);
   });
 
+  // ---------- Part 3: area colours ----------
+  await check('Colours: a task wears its area’s colour on its circle; pick an area’s colour from its menu', async () => {
+    await page.evaluate(() => localStorage.removeItem('ssZoom'));
+    await go(page, { view: 'plan', tab: 'week' });
+    await page.waitForSelector('#plan-sheet .sf-cols');
+    await settle(page);
+    assert.ok(await page.evaluate(() => document.documentElement.classList.contains('tc-circle')), 'Circle is the default');
+    const ring = () => page.evaluate(() => { const t = [...document.querySelectorAll('#plan-sheet .pw-task')].find((x) => /Work out the family/.test(x.textContent)); return t && getComputedStyle(t.querySelector('.pw-ring')).borderTopColor; });
+    assert.equal(await ring(), 'rgb(31, 111, 100)', 'Filmmaking’s colour');
+    await page.locator('#plan-sheet .sf-ch', { hasText: 'Filmmaking' }).click({ button: 'right' });
+    await page.locator('.pop-menu .pop-item', { hasText: 'Colour' }).click();
+    await page.locator('.pop-menu .cp-sw[title="#D9822B"]').click();
+    await page.waitForFunction(() => { const t = [...document.querySelectorAll('#plan-sheet .pw-task')].find((x) => /Work out the family/.test(x.textContent)); return t && getComputedStyle(t.querySelector('.pw-ring')).borderTopColor === 'rgb(217, 130, 43)'; });
+    assert.equal((await get(page, 'area-filmmaking')).fields.color, '#D9822B');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/planner-colours.png` });
+    await page.locator('.toast button', { hasText: 'Undo' }).click();
+    await settle(page);
+    assert.equal(await ring(), 'rgb(31, 111, 100)', 'Undo puts it back');
+  });
+
+  await check('Colours: Not in a project gets its own colour, Custom takes a hex', async () => {
+    await page.locator('#plan-sheet [data-sf="loosecolour"]').click();
+    await page.locator('.pop-menu .cp-custom input').fill('#e8e2d6');
+    await page.locator('.pop-menu .cp-custom button').click();
+    await settle(page);
+    const c = await page.evaluate(() => { const t = [...document.querySelectorAll('#plan-sheet .pw-task')].find((x) => /Call Dana/.test(x.textContent)); return getComputedStyle(t.querySelector('.pw-ring')).borderTopColor; });
+    assert.equal(c, 'rgb(232, 226, 214)');
+  });
+
+  await check('Look panel: Colour on tasks (Edge) and Weeks start on (Monday)', async () => {
+    await page.locator('.topbar [aria-label*="Look"], .topbar .aa-btn, #page-settings-btn').first().click().catch(() => {});
+    if (!(await page.locator('.page-settings:not([hidden])').count())) await page.keyboard.press('Alt+KeyL');
+    await page.waitForSelector('.page-settings:not([hidden]) .cp-styles');
+    await page.locator('.page-settings .cp-opt', { hasText: 'Edge' }).click();
+    assert.ok(await page.evaluate(() => document.documentElement.classList.contains('tc-edge')));
+    await page.locator('.page-settings .cp-opt', { hasText: 'Monday' }).click();
+    await page.waitForFunction(() => document.querySelector('#plan-sheet .pw-day')?.querySelector('.pw-dn')?.textContent === 'Mon' || document.querySelector('#plan-sheet .pw-day .pw-dn')?.textContent === 'Today');
+    assert.equal((await get(page, 'settings-plan'))?.fields.weekStart, 1);
+    await page.locator('.page-settings .cp-opt', { hasText: 'Sunday' }).click();
+    await page.locator('.page-settings .cp-opt', { hasText: 'Circle' }).click();
+    await page.waitForFunction(() => /Sun|Today/.test(document.querySelector('#plan-sheet .pw-day .pw-dn')?.textContent || ''));
+    await page.keyboard.press('Alt+KeyL');
+    assert.deepEqual(page.errors, []);
+  });
+
   // ---------- the phone ----------
   const phone = await open(undefined, { ...devices['Galaxy S9+'] });
   await check('Phone: split screen, a step held and slid up turns the week into strips', async () => {

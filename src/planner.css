@@ -207,3 +207,41 @@
 .pm-any .pl-label { margin: 0; font: 12.5px var(--ui); color: var(--faint); letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .pm-any:hover .pl-add, .pm-any .pl-add:focus-within { opacity: 1; }
 .pm-any.drop-on, .pm-any.zm-dropon { background: var(--tint); outline: 2px dashed var(--accent); outline-offset: -2px; }
+
+/* ---------- Area colours on tasks (Part 3): Circle, Edge, Dot, Wash, Off ---------- */
+.tc-circle :is(.pw-task, .sf-row):not(.done) :is(.pw-ring, .sf-ring) { border-color: var(--ac, var(--faint)); border-width: 2px; }
+.tc-circle .pw-task.done .pw-ring { background: var(--ac, var(--accent)); border-color: var(--ac, var(--accent)); }
+.tc-edge :is(.pw-task, .sf-row) { box-shadow: inset 3px 0 0 var(--ac, transparent); border-radius: 3px 7px 7px 3px; padding-left: 8px; }
+.tc-dot .pw-task::after, .tc-dot .sf-row.sf-step::after { content: ""; position: absolute; right: 8px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--ac, transparent); }
+.tc-dot .pw-task:hover::after { opacity: 0; }
+.tc-wash :is(.pw-task, .sf-row.sf-step) { background: color-mix(in srgb, var(--ac, transparent) 16%, transparent); margin-bottom: 2px; }
+.tc-wash :is(.pw-task, .sf-row.sf-step):hover { background: color-mix(in srgb, var(--ac, transparent) 26%, transparent); }
+html:not(.tc-off) .sf-col.sf-area { border-top: 3px solid var(--ac, var(--line)); }
+.tc-off .pm-dots i { border-color: var(--faint); }
+.sf-cpick { border: 0; padding: 0; cursor: pointer; }
+.sf-cpick:hover { box-shadow: 0 0 0 2px var(--accent); }
+
+/* The colour picker, in a menu: swatches and Custom. */
+.cp-box { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.cp-grid { display: grid; grid-template-columns: repeat(5, 28px); gap: 7px; }
+.cp-sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; background: var(--sw); padding: 0; cursor: pointer; }
+.cp-sw:hover, .cp-sw:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--muted); outline: none; }
+.cp-sw.current { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.cp-sw.none { background: linear-gradient(135deg, transparent 45%, var(--faint) 45%, var(--faint) 55%, transparent 55%); border-color: var(--faint); }
+.cp-custom { display: flex; gap: 6px; }
+.cp-custom input { flex: 1; min-width: 0; font: 13px var(--ui); padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); }
+@media (--touch) { .cp-grid { grid-template-columns: repeat(5, 36px); } .cp-sw { width: 36px; height: 36px; } }
+
+/* The Look panel's rows: Colour on tasks, Weeks start on. */
+.cp-style { margin: 14px 0 4px; }
+.cp-styles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.page-settings .cp-opt, .cp-opt { display: inline-flex; flex-direction: row; margin: 0; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 99px; font: 13px var(--ui); cursor: pointer; }
+.cp-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.cp-opt.on { border-color: var(--accent); color: var(--accent); }
+.cp-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cp-demo { width: 12px; height: 12px; border-radius: 50%; --d: #1F6F64; }
+.cp-demo.circle { border: 2px solid var(--d); }
+.cp-demo.edge { border-radius: 1px; width: 4px; height: 14px; background: var(--d); }
+.cp-demo.dot { width: 7px; height: 7px; background: var(--d); }
+.cp-demo.wash { border-radius: 3px; background: color-mix(in srgb, var(--d) 35%, transparent); }
+.cp-demo.off { border: 1.5px solid var(--faint); }

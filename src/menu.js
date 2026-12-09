@@ -34,13 +34,19 @@ export function popMenu(anchor, items, at) {
       else if (it.keys && matchMedia('(hover: hover)').matches) b.append(make('span', 'pop-keys', it.keys));
       b.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (it.sub) return fill(it.sub, { label: it.label, items: list });
+        if (it.sub) { fill(it.sub, { label: it.label, items: list }); return keepIn(); }
         closeMenu();
         it.run?.();
       });
       menu.append(b);
     }
     menu.querySelector('button')?.focus({ preventScroll: true });
+  };
+  // A sub-list can be wider or taller than the first: it stays on screen.
+  const keepIn = () => {
+    const b = menu.getBoundingClientRect();
+    if (b.right > window.innerWidth - 8) menu.style.left = `${Math.max(8, window.innerWidth - b.width - 8)}px`;
+    if (b.bottom > window.innerHeight - 8) menu.style.top = `${Math.max(8, window.innerHeight - b.height - 8)}px`;
   };
   fill(items);
   document.body.append(menu);

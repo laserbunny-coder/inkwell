@@ -23,7 +23,8 @@ import { ADDONS, loadAddons, setAddon } from '../addons.js';
 import { STUDIO, dayOff, setDayTools } from '../edition.js';
 import { PLANS, planOf, readReading, saveReading, lightToday, dropLine, isLight } from '../firstlight.js';
 import { startTraining, isTraining } from '../training.js';
-import { loadTasks, isoOf } from '../tasks.js';
+import { loadTasks, isoOf, savePlanSettings, setWeekStart, weekStart } from '../tasks.js';
+import { styleRow, weekStartRow } from '../colourpick.js';
 
 // ---------- panels revealed by edges ----------
 
@@ -70,7 +71,7 @@ function lookPanel(panel) {
     panes[id].dataset.pane = id;
   }
   const show = panel.querySelector('.ps-show');
-  panes.look.append(panel.querySelector('.look-pick'));
+  panes.look.append(panel.querySelector('.look-pick'), styleRow(), weekStartRow(weekStart(), async (n) => { setWeekStart(n); await savePlanSettings({ weekStart: n }); await plan?.refresh?.(); }));
   for (const el of [panel.querySelector('.woven-pick'), $('#page-width').closest('label'), $('#text-size').closest('label'), panel.querySelector('.font-pick')]) panes.text.append(el);
   panes.show.append(show);
   panes.addons.append(make('div', 'ps-addons'));

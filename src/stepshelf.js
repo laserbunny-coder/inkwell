@@ -24,12 +24,13 @@
 import { make } from './dom.js';
 import { media } from './device.js';
 import { popMenu, ask } from './menu.js';
-import { areas, liveWorlds, newArea, newShaped, areaColor } from './library.js';
+import { areas, liveWorlds, newArea, newShaped, setAreaColor } from './library.js';
+import { swatches } from './colourpick.js';
 import { children, getEntry, putEntries, isTrashed } from './db.js';
 import { entry, newId, tagsIn } from './model.js';
 import { trash, restore } from './trash.js';
 import { GAP, bySort } from './order.js';
-import { stepsPage, taskOf, looseWord, spanOf, dateOf, plainLine, addTask } from './tasks.js';
+import { stepsPage, taskOf, looseWord, spanOf, dateOf, plainLine, addTask, savePlanSettings } from './tasks.js';
 
 const hover = media('mouse');
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
@@ -164,7 +165,11 @@ export class StepShelf {
   // The project a line is in, and the area that holds it.
   worldOf(n) { for (let x = n; x; x = x.parent) if (x.kind === 'world') return x; return null; }
   areaOf(n) { let a = null; for (let x = n; x; x = x.parent) if (x.kind === 'area') a = x; return a; }
-  colourOf(n) { const a = this.areaOf(n); return a?.row ? areaColor(a.row) : (this.plan.looseColour || ''); }
+  // The nearest area's colour (a sub-area can have its own); none for a line in no project.
+  colourOf(n) {
+    for (let x = n; x; x = x.parent) if (x.kind === 'area' && x.row?.fields?.color) return x.row.fields.color;
+    return this.areaOf(n)?.row ? '' : (this.plan.looseColour || '');
+  }
 
   // Steps under a line (any depth): open ones, and how many of them are on a day.
   counts(n) {
@@ -255,6 +260,14 @@ export class StepShelf {
     if (c.head) {
       h.append(...this.rowParts(c.head, { head: true }));
       this.rowData(h, c.head);
+    } else if (c.loose) {
+      // "Not in a project" has a colour too (Part 3): its dot picks it.
+      const dot = make('button', 'sf-cdot sf-cpick');
+      dot.type = 'button';
+      dot.dataset.sf = 'loosecolour';
+      dot.title = 'The colour of tasks in no project';
+      dot.setAttribute('aria-label', 'Colour of tasks not in a project');
+      h.append(dot, make('span', 'sf-zn plain', c.title));
     } else h.append(make('span', 'sf-zn plain', c.title));
     const ol = make('ul', 'sf-ol');
     for (const k of c.kids) { const li = this.li(k); if (li) ol.append(li); }
@@ -449,8 +462,23 @@ export class StepShelf {
     if (a === 'jump') { e.stopPropagation(); return this.plan.jumpTo(b.dataset.day, id); }
     if (a === 'tick') { const i = this.item(id); if (i) return this.plan.tick(i, !isDone(i.row)); return; }
     if (a === 'newarea') return this.addArea();
+    if (a === 'loosecolour') return popMenu(b, [{ note: 'Tasks not in a project' }, { el: swatches(this.plan.looseColour, (c) => this.setLooseColour(c), { none: true }) }]);
     if (a === 'newproject') return this.addProject(id);
     if (a === 'newstep') return this.addStep(id);
+  }
+
+  // An area's colour, and the one for tasks in no project (Part 3), with Undo.
+  async setColour(n, c) {
+    const was = n.row?.fields?.color || '';
+    const row = await setAreaColor(n.id, c);
+    if (!row) return;
+    await this.plan.wrote(row);
+    this.plan.hooks.toast?.(`${n.title || 'The area'}: its colour changed`, { label: 'Undo', run: async () => this.plan.wrote(await setAreaColor(n.id, was)) });
+  }
+  async setLooseColour(c) {
+    const was = this.plan.looseColour || '';
+    await this.plan.wrote(await savePlanSettings({ looseColour: c }));
+    this.plan.hooks.toast?.(c ? 'Tasks not in a project: new colour' : 'Tasks not in a project: no colour', { label: 'Undo', run: async () => this.plan.wrote(await savePlanSettings({ looseColour: was })) });
   }
 
   // Out of any words first, so the shelf can be drawn again at once.
@@ -839,6 +867,7 @@ export class StepShelf {
       const sibs = (n.parent?.kids || []).filter((k) => k.kind === 'area' && !k.virtual);
       const i = sibs.indexOf(n);
       items.push({ label: 'Move left', off: i <= 0, run: () => this.step(n, -1) }, { label: 'Move right', off: i >= sibs.length - 1, run: () => this.step(n, 1) });
+      items.push({ label: 'Colour', sub: [{ el: swatches(n.row?.fields?.color, (c) => this.setColour(n, c)) }] });
       items.push('sep', { label: 'Open', keys: 'Ctrl + click', run: open }, { label: 'Rename', run: rename }, { label: 'Delete', danger: true, run: () => this.remove(n) });
     }
     if (!items.length) return;
