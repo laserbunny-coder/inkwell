@@ -156,6 +156,35 @@ export class Pick {
     this.bar = null;
     document.addEventListener('keydown', (e) => this.key(e), true);
     document.addEventListener('contextmenu', (e) => this.context(e), true);
+    // The line under the mouse, so Delete can take it without picking it first.
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const row = e.target.closest?.('[data-task]:not([data-part]):not([data-ghost])');
+      this.under = row && this.plan.sheet?.contains(row) && !row.closest('.sf') ? row : null;
+    }, true);
+  }
+  // Delete (or Ctrl + Shift + Backspace): the picked lines, else the picked
+  // line, else the one with the keyboard on it, else the one under the mouse.
+  // To the Trash, with Undo (Ctrl + Z).
+  async del() {
+    const plan = this.plan;
+    let ids = plan.sel?.size ? [...plan.sel] : this.id ? [this.id] : [];
+    if (!ids.length) {
+      const f = document.activeElement?.closest?.('[data-task]:not([data-part]):not([data-ghost])');
+      const row = f && plan.sheet.contains(f) && !f.closest('.sf') ? f : this.under?.isConnected && this.under.matches(':hover') ? this.under : null;
+      if (row) ids = [row.dataset.task];
+    }
+    if (!ids.length) return false;
+    const at = this.rows().findIndex((el) => el.dataset.task === ids[0]);
+    const picked = !!this.id && ids.includes(this.id);
+    const gone = await plan.remove(ids.map((x) => plan.item(x)).filter(Boolean));
+    if (gone && picked) {
+      // The keyboard moves on to the line that took its place.
+      const rows = this.rows();
+      const next = at >= 0 ? rows[Math.min(at, rows.length - 1)] : null;
+      if (next) this.set(next.dataset.task, { scroll: false }); else this.drop();
+    }
+    return true;
   }
   active() { return this.plan.pageShown && TIME_TABS.includes(this.plan.tab) && document.documentElement.dataset.view === 'plan'; }
   rows() {
@@ -248,7 +277,8 @@ export class Pick {
       b('out', `↑ ${t.out ? sayTime(t.out, today, small) : 'Furthest out'}`, 'Ctrl ↑', t.out, 'Further out'),
       b('in', `↓ ${t.in ? sayTime(t.in, today, small) : 'Closest in'}`, 'Ctrl ↓', t.in, 'Closer in'),
       b('open', 'Zoom in', 'Enter', undefined, 'Zoom into it'),
-      b('more', '⋯', '', undefined, 'More: When, rename, delete'),
+      b('del', 'Delete', 'Del', undefined, 'To the Trash (Undo brings it back)'),
+      b('more', '⋯', '', undefined, 'More: When, rename'),
       b('let', '✕', 'Esc', undefined, 'Let go')
     );
     const prev = this.bar.querySelector('[data-mb="prev"]');
@@ -265,6 +295,7 @@ export class Pick {
     if (a === 'tick') return this.tick();
     if (a === 'prev' || a === 'next' || a === 'out' || a === 'in') return this.go(a);
     if (a === 'open') { const id = this.id; this.drop(); return this.plan.openLine(id); }
+    if (a === 'del') return this.del();
     if (a === 'more') { const i = this.plan.item(this.id); if (i) this.plan.menu(i, el); return; }
     if (a === 'let') return this.drop();
   }
@@ -284,6 +315,11 @@ export class Pick {
     const k = e.key;
     const ctrl = e.ctrlKey || e.metaKey;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
+    if ((k === 'Delete' && !ctrl && !e.altKey && !e.shiftKey) || (ctrl && e.shiftKey && !e.altKey && (k === 'Backspace' || k === 'Delete'))) {
+      if (document.activeElement?.closest?.('.sf')) return; // the steps shelf has its own keys
+      stop();
+      return this.del();
+    }
     if (!ctrl && !e.altKey && !e.shiftKey && (k === 'ArrowDown' || k === 'ArrowUp')) {
       const rows = this.rows();
       if (!rows.length) return;

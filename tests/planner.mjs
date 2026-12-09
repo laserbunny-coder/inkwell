@@ -337,6 +337,35 @@ try {
     assert.ok(await srow(page, 'Order new mats').locator('.sf-ring').isDisabled());
   });
 
+  await check('Delete on its own: the line under the mouse, a picked line, the bar’s Delete; Ctrl + Z brings it back', async () => {
+    await week(page);
+    await page.evaluate(() => document.activeElement?.blur());
+    const chip = (id) => page.locator(`#plan-sheet .pw-task[data-task="${id}"]`);
+    // Pointed at, in Any day this week, and Delete: gone, with Undo.
+    await chip('t_any').hover();
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => !document.querySelector('#plan-sheet .pw-task[data-task="t_any"]'));
+    assert.ok((await get(page, 't_any')).fields.trashed, 'in the Trash');
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('Control+z');
+    await chip('t_any').waitFor();
+    // Picked with a right-click (nothing under the mouse now), then Delete.
+    await chip('t_drive').click({ button: 'right' });
+    await page.waitForSelector('#plan-sheet .pw-task.zm-picked[data-task="t_drive"]');
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => !document.querySelector('#plan-sheet .pw-task[data-task="t_drive"]'));
+    await page.keyboard.press('Control+z');
+    await chip('t_drive').waitFor();
+    // The bar's Delete button (the phone's way), on a line picked with the arrows.
+    await chip('t_any').click({ button: 'right' });
+    await page.locator('.zm-movebar [data-mb="del"]').click();
+    await page.waitForFunction(() => !document.querySelector('#plan-sheet .pw-task[data-task="t_any"]'));
+    await page.keyboard.press('Control+z');
+    await chip('t_any').waitFor();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(page.errors, []);
+  });
   await check('One column: the days as a list on top, the shelf under them', async () => {
     await page.locator('[data-act="one-column"]').click();
     await settle(page);
