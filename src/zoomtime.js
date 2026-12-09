@@ -174,7 +174,7 @@ export class Pick {
       const row = f && plan.sheet.contains(f) && !f.closest('.sf') ? f : this.under?.isConnected && this.under.matches(':hover') ? this.under : null;
       if (row) ids = [row.dataset.task];
     }
-    if (!ids.length) return false;
+    if (!ids.length) return !!plan.stepShelf?.delHovered?.();
     const at = this.rows().findIndex((el) => el.dataset.task === ids[0]);
     const picked = !!this.id && ids.includes(this.id);
     const gone = await plan.remove(ids.map((x) => plan.item(x)).filter(Boolean));

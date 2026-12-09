@@ -178,6 +178,7 @@ try {
     const pill = srow(page, 'Work out the family').locator('.sf-pill');
     assert.match(await pill.innerText(), /^\w{3} \d+$/);
     await pill.click();
+    await page.locator('.pop-menu .pop-item', { hasText: 'Show it' }).click();
     await page.waitForSelector(`.pw-day[data-day="${OTHER}"].pw-flash`);
     await page.locator('.sf-hide input').check();
     await settle(page);
@@ -367,6 +368,65 @@ try {
     await page.keyboard.press('Escape');
     assert.deepEqual(page.errors, []);
   });
+  await check('Past days: a hollow pill, its menu (Today, off its day, Delete), Delete under the mouse, and all at once', async () => {
+    const C = 'steps-wd_camp';
+    await page.evaluate(seed, [
+      row(C, 'page', 'wd_camp', 2048, { title: 'Steps' }),
+      task('c_1', C, 1024, 'Return the tent', { day: add(TODAY, -9) }),
+      task('c_2', C, 2048, 'Pay the campsite', { day: add(TODAY, -16) }),
+      task('c_3', C, 3072, 'Buy the stove', { day: add(TODAY, -20) }),
+      task('c_4', C, 4096, 'Fold the tarp', { day: add(TODAY, -23) }),
+    ]);
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.dataset.started === '1');
+    await week(page);
+    if (!(await page.locator('.sf-path b', { hasText: 'All areas' }).count())) { await page.locator('.sf-path button').first().click(); await zoomedTo(page, 'All areas'); }
+    await srow(page, 'Camping').locator('.sf-zoom').click();
+    await zoomedTo(page, 'Camping');
+    assert.equal(await page.locator('.sf-late').innerText(), '4 from past days');
+    assert.equal(await srow(page, 'Return the tent').locator('.sf-pill.late').count(), 1);
+    // A tap on the pill: its menu.
+    await srow(page, 'Return the tent').locator('.sf-pill').click();
+    const items = await page.locator('.pop-menu .pop-item').allInnerTexts();
+    for (const w of ['Show it', 'Today', 'Tomorrow', 'Another time…', 'Take it off its day', 'Delete']) assert.ok(items.some((x) => x.startsWith(w)), w);
+    assert.match(await page.locator('.pop-menu .pop-note').first().innerText(), /9 days ago/);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/late-pill-menu.png` });
+    await page.locator('.pop-menu .pop-item', { hasText: /^Today/ }).click();
+    await page.waitForFunction(() => (document.querySelector('.sf-late')?.textContent || '') === '3 from past days');
+    assert.equal((await get(page, 'c_1')).fields.task.day, TODAY);
+    assert.equal(await srow(page, 'Return the tent').locator('.sf-pill.late').count(), 0);
+    // Off its day.
+    await srow(page, 'Pay the campsite').locator('.sf-pill').click();
+    await page.locator('.pop-menu .pop-item', { hasText: 'Take it off its day' }).click();
+    await page.waitForFunction(() => (document.querySelector('.sf-late')?.textContent || '') === '2 from past days');
+    assert.equal((await get(page, 'c_2')).fields.task.day, null);
+    // Delete with the mouse over it; Ctrl + Z brings it back.
+    await page.evaluate(() => document.activeElement?.blur());
+    await srow(page, 'Buy the stove').hover();
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => (document.querySelector('.sf-late')?.textContent || '') === '1 from past days');
+    assert.ok((await get(page, 'c_3')).fields.trashed, 'in the Trash');
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => (document.querySelector('.sf-late')?.textContent || '') === '2 from past days');
+    // All at once: the button above the columns.
+    await page.locator('.sf-late').click();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/late-all-menu.png` });
+    await page.locator('.pop-menu .pop-item', { hasText: 'Move all 2 to today' }).waitFor();
+    await page.locator('.pop-menu .pop-item', { hasText: 'Delete all 2' }).click();
+    await page.locator('.ask-backdrop button', { hasText: 'Delete' }).click();
+    await page.waitForFunction(() => !document.querySelector('.sf-late'));
+    assert.ok((await get(page, 'c_3')).fields.trashed && (await get(page, 'c_4')).fields.trashed);
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => (document.querySelector('.sf-late')?.textContent || '') === '2 from past days');
+    await page.locator('.sf-late').click();
+    await page.locator('.pop-menu .pop-item', { hasText: 'Move all 2 to today' }).click();
+    await page.waitForFunction(() => !document.querySelector('.sf-late'));
+    assert.equal((await get(page, 'c_4')).fields.task.day, TODAY);
+    await page.locator('.sf-path button').first().click();
+    assert.deepEqual(page.errors, []);
+  });
+
   await check('One column: the days as a list on top, the shelf under them', async () => {
     await page.locator('[data-act="one-column"]').click();
     await settle(page);
