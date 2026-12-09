@@ -350,6 +350,51 @@ try {
     assert.deepEqual(page.errors, []);
   });
 
+  // ---------- Month: a calendar grid ----------
+  await check('Month: a grid of whole weeks from Sunday; other months faint; today in the accent', async () => {
+    await page.evaluate(() => localStorage.removeItem('ssZoom')); // the shelf at All areas
+    await go(page, { view: 'plan', tab: 'ahead' });
+    await page.waitForSelector('#plan-sheet .pm-grid');
+    await settle(page);
+    const n = await page.locator('#plan-sheet .pm-cell').count();
+    assert.ok(n % 7 === 0 && n >= 28 && n <= 42, `${n} days`);
+    assert.equal(await page.locator('#plan-sheet .pm-names span').first().innerText(), 'Sun');
+    assert.equal(await page.locator('#plan-sheet .pm-cell.today').getAttribute('data-day'), TODAY);
+    assert.ok(await page.locator('#plan-sheet .pm-cell.today .pw-task', { hasText: 'Call Dana' }).count());
+    assert.ok(await page.locator('#plan-sheet .sf').count(), 'the same shelf under it');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/planner-month.png` });
+  });
+
+  await check('Month: a step dragged from the shelf onto a day; ‹ › go month to month', async () => {
+    const other = await page.evaluate((t) => { const c = document.querySelector('#plan-sheet .pm-cell.today'); return (c.nextElementSibling?.matches('.pm-cell') ? c.nextElementSibling : c.previousElementSibling).dataset.day; }, TODAY);
+    const was = page.viewportSize();
+    await page.setViewportSize({ width: was.width, height: 1500 }); // grid and shelf both in sight, as on a big screen
+    await settle(page);
+    const row = page.locator('#plan-sheet .sf-row', { hasText: 'Headlamp for Arrow' }).first();
+    await row.dragTo(page.locator(`#plan-sheet .pm-cell[data-day="${other}"]`), { targetPosition: { x: 40, y: 60 } });
+    await settle(page);
+    assert.equal((await get(page, 't_any')).fields.task.day, other);
+    await page.setViewportSize(was);
+    await page.locator('#plan-sheet [data-act="month-next"]').click();
+    await page.waitForFunction(() => /-01$/.test(history.state?.week || ''));
+    await page.locator('#plan-sheet [data-act="month-now"]').click();
+    await page.waitForFunction(() => !history.state?.week);
+    await page.waitForFunction((t) => document.querySelector('#plan-sheet .pm-cell.today')?.dataset.day === t, TODAY);
+    await settle(page);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await check('Month: Add under the grid puts a line loose in the month', async () => {
+    await page.waitForSelector('#plan-sheet .pm-any .pl-add input');
+    const input = page.locator('#plan-sheet .pm-any .pl-add input');
+    await input.fill('Plan the shoot days');
+    await input.press('Enter');
+    await page.waitForFunction(() => /Plan the shoot days/.test(document.querySelector('#plan-sheet .pm-any')?.textContent || ''));
+    await go(page, { view: 'plan', tab: 'week' });
+    await page.waitForSelector('#plan-sheet .pw-week');
+    await settle(page);
+  });
+
   // ---------- the phone ----------
   const phone = await open(undefined, { ...devices['Galaxy S9+'] });
   await check('Phone: split screen, a step held and slid up turns the week into strips', async () => {
@@ -377,6 +422,17 @@ try {
     await settle(phone);
     assert.equal((await get(phone, 's_loose2')).fields.task.day, OTHER2);
     assert.equal(await phone.locator('.pw-planner.strips').count(), 0);
+    assert.deepEqual(phone.errors, []);
+  });
+  await check('Phone: Month shows dots; a tap on a day goes into it', async () => {
+    await go(phone, { view: 'plan', tab: 'ahead' });
+    await phone.waitForSelector('#plan-sheet .pm-grid.dots');
+    await settle(phone);
+    assert.ok(await phone.locator('#plan-sheet .pm-cell.today .pm-dots i').count() >= 1);
+    assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+    if (SHOTS) await phone.screenshot({ path: `${SHOTS}/planner-phone-month.png` });
+    await phone.locator('#plan-sheet .pm-cell.today').tap();
+    await phone.waitForFunction(() => history.state?.tab === 'day' || history.state?.tab === 'now' || history.state?.day);
     assert.deepEqual(phone.errors, []);
   });
 } finally {

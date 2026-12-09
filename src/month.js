@@ -1,145 +1,131 @@
-// Month: the zoom's four weeks (Part 3, Nov 2026). Four weeks from this one,
-// each a row: its name and dates (into the week), what it is for (its dates
-// to hit and its "any day" lines, written out), and its seven days as dots
-// (a dot a line; a day goes into that day). Under the weeks, "Sometime this
-// month" and the months after, with their loose lines. Every row takes a
-// dropped line, and a line is dragged, picked or opened as anywhere else.
+// Month: a calendar grid (Dec 2026, replacing the four-week rows). Seven
+// columns from the day the week starts on, five or six rows. A cell shows its
+// date, up to three of its lines and "+N more"; the days of the months either
+// side are faint, today's date is in the accent. Lines drop onto a cell, at a
+// place among its lines, and move from cell to cell. Under the grid, one slim
+// "Any day this month" row holds the month's loose lines (and the weeks'
+// loose ones), and under that the same steps shelf as on Week. On a phone a
+// cell shows dots, and a tap goes into that day.
 // No new data: day, span week and span month, as Plan writes them.
 import { make } from './dom.js';
 import { media } from './device.js';
-import { addDays, dateOf, isoOf, isRepeat, spanOf, weekOf } from './tasks.js';
-import { zoomTo } from './nowpage.js';
+import { addDays, dateOf, isoOf, spanOf, weekOf, weekPlan } from './tasks.js';
 
 const hover = media('mouse');
 const ym = (iso) => String(iso || '').slice(0, 7);
 const long = (iso, o) => dateOf(iso).toLocaleDateString('en-US', o);
-const md = (iso) => long(iso, { month: 'short', day: 'numeric' });
-const clip = (t, n = 60) => { const s = String(t || 'Untitled').replace(/\s+/g, ' ').trim() || 'Untitled'; return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+const SHOW = 3; // lines a cell shows before "+N more"
 
-export function monthModel(items, start, today = isoOf()) {
-  const mon0 = weekOf(today)[0];
-  const weeks = [0, 1, 2, 3].map((n) => addDays(start, n * 7));
-  const end = addDays(start, 27);
-  const mine = items.filter((i) => i.mine && !i.ghost);
-  const open = (i) => !i.row.fields?.done;
-  const rows = weeks.map((w) => {
-    const days = [0, 1, 2, 3, 4, 5, 6].map((k) => {
-      const iso = addDays(w, k);
-      const on = mine.filter((i) => (open(i) ? i.task.day === iso || (iso === today && i.task.day && i.task.day < today && !isRepeat(i.task)) : String(i.task.done_at ? isoOf(i.task.done_at) : '') === iso && i.task.day));
-      return { iso, lines: on.filter((i) => !i.task.mark).map((i) => ({ id: i.row.id, done: !open(i) })) };
-    });
-    const marks = mine.filter((i) => open(i) && i.task.day && i.task.mark && i.task.day >= w && i.task.day <= addDays(w, 6)).sort((a, b) => (a.task.day < b.task.day ? -1 : 1));
-    const loose = mine.filter((i) => {
-      const s = open(i) && spanOf(i.task);
-      if (!s || s.kind !== 'week') return false;
-      const sw = s.start && s.start > mon0 ? s.start : mon0;
-      return sw === w;
-    });
-    return { w, days, marks, loose };
-  });
-  const months = [...new Set([ym(start < today ? today : start), ym(end)])];
-  const monthRows = months.map((m) => ({
-    m,
-    lines: mine.filter((i) => {
-      const s = open(i) && spanOf(i.task);
-      if (!s || s.kind !== 'month') return false;
-      const sm = s.start && ym(s.start) > ym(today) ? ym(s.start) : ym(today);
-      return sm === m;
-    })
-  }));
-  return { weeks: rows, months: monthRows, start, end };
+// The month (YYYY-MM) n months from the one a date is in.
+export function monthStep(iso, n) {
+  const d = dateOf(`${ym(iso)}-15`);
+  d.setMonth(d.getMonth() + n);
+  return isoOf(d).slice(0, 7);
 }
 
-const weekName = (w, today) => {
-  const mon0 = weekOf(today)[0];
-  if (w === mon0) return 'This week';
-  if (w === addDays(mon0, 7)) return 'Next week';
-  return `Week of ${md(w)}`;
-};
-const monthWord = (m, today) => (m === ym(today) ? 'Sometime this month' : `Sometime in ${long(`${m}-15`, m.slice(0, 4) === today.slice(0, 4) ? { month: 'long' } : { month: 'long', year: 'numeric' })}`);
+// The weeks a month's grid shows: from the week the 1st is in to the week
+// the last day is in. → [first day of each week]
+export function monthWeeks(m) {
+  const last = addDays(`${monthStep(`${m}-01`, 1)}-01`, -1);
+  const out = [];
+  for (let w = weekOf(`${m}-01`)[0]; w <= last; w = addDays(w, 7)) out.push(w);
+  return out;
+}
 
-function lineEl(plan, i, { date = null } = {}) {
-  const b = make('button', `mo-line${i.task.mark ? ' mark' : ''}${i.task.mark === 'hard' ? ' hard' : ''}`);
-  b.type = 'button';
-  b.dataset.task = i.row.id;
-  b.dataset.move = '1';
-  if (hover.matches) b.draggable = true;
-  if (date) b.append(make('span', 'mo-date', date));
-  b.append(make('span', 'mo-tx', clip(i.row.text)));
-  b.title = 'Open it (right-click to pick it and move it)';
-  b.addEventListener('click', () => plan.openLine(i.row.id));
-  return b;
+// What the grid shows. → { weeks: [{ w, days: [{ iso, open, done }] }], loose }
+export function monthModel(items, m, today = isoOf()) {
+  const weeks = monthWeeks(m).map((w) => {
+    const p = weekPlan(items, w, today);
+    return { w, days: p.days.map((d) => ({ iso: d.iso, today: d.today, open: d.open.filter((i) => !i.ghost && !i.task.habit), done: d.done.filter((i) => !i.occ && i.task.day === d.iso) })), tray: p.tray };
+  });
+  const thisMonth = m === ym(today);
+  const mine = items.filter((i) => i.mine && !i.ghost && !i.row.fields?.done);
+  const month = mine.filter((i) => {
+    const s = spanOf(i.task);
+    if (!s || s.kind !== 'month') return false;
+    const sm = ym(s.start || today);
+    return sm === m || (thisMonth && sm < m);
+  });
+  // A week's loose lines show in the month most of the week is in.
+  const week = weeks.filter((x) => ym(weekOf(x.w)[3]) === m).flatMap((x) => x.tray);
+  return { weeks, loose: [...month, ...week.filter((i) => !month.includes(i))] };
 }
 
 // plan: the Plan whose sheet this draws into.
 export function drawMonth(plan) {
   const today = plan.today;
-  const start = weekOf(plan.week || today)[0];
-  const { weeks, months, end } = monthModel(plan.items || [], start, today);
-  const byId = new Map((plan.items || []).map((i) => [i.row.id, i]));
-  const head = make('header', 'pl-top');
-  const left = make('div');
-  const eye = make('div', 'pl-eyebrow');
-  const yr = make('button', 'ah-year', 'the year');
-  yr.type = 'button';
-  yr.title = 'Out to the year (press 1 again, or minus)';
-  yr.addEventListener('click', () => zoomTo({ place: { view: 'plan', tab: 'year' }, way: 'out' }));
-  eye.append(`${md(start)} to ${md(end)} · `, yr);
-  left.append(eye, make('h1', '', 'Four weeks'));
-  const nav = make('div', 'pl-nav');
-  const mon0 = weekOf(today)[0];
-  const step = (n) => { const s = addDays(start, n * 28); return zoomTo({ place: { view: 'plan', tab: 'ahead', ...(s === mon0 ? {} : { week: s }) }, way: n < 0 ? 'prev' : 'next' }); };
-  const btn = (label, aria, run, hide = false) => { const b = make('button', 'ghost-btn', label); b.type = 'button'; b.setAttribute('aria-label', aria); b.addEventListener('click', run); b.hidden = hide; return b; };
-  nav.append(btn('‹', 'The four weeks before (Shift + Left)', () => step(-1), start <= mon0), btn('From this week', 'Back to the four weeks from this one', () => zoomTo({ place: { view: 'plan', tab: 'ahead' }, way: 'prev' }), start === mon0), btn('›', 'The four weeks after (Shift + Right)', () => step(1)));
-  const side = make('div', 'pl-side');
-  side.append(nav, ...[plan.pullButton?.()].filter(Boolean));
-  head.append(left, side);
+  const m = ym(plan.week || today);
+  const thisMonth = m === ym(today);
+  const { weeks, loose } = monthModel(plan.items || [], m, today);
+  const held = plan.held?.(plan.sheet);
+  const one = plan.oneColumn();
+  const head = plan.planTop({ title: long(`${m}-15`, { month: 'long', year: 'numeric' }), month: m, thisWeek: thisMonth, prev: 'month-prev', next: 'month-next', now: 'month-now', nowLabel: 'This month' });
 
-  const box = make('div', 'mo-weeks');
+  const grid = make('div', `pm-grid${hover.matches && !one ? '' : ' dots'}`);
+  const names = make('div', 'pm-names');
+  for (const d of weekOf(weeks[0].w)) names.append(make('span', '', long(d, { weekday: 'short' })));
+  grid.append(names);
   for (const wk of weeks) {
-    const sec = make('section', `mo-week${wk.w === mon0 ? ' now' : ''}`);
-    sec.dataset.drop = `week:${wk.w}`;
-    const h = make('button', 'mo-wh');
-    h.type = 'button';
-    h.title = 'Into this week';
-    h.append(make('b', '', weekName(wk.w, today)), make('span', '', `${md(wk.w)} to ${long(addDays(wk.w, 6), ym(wk.w) === ym(addDays(wk.w, 6)) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`));
-    h.addEventListener('click', () => zoomTo({ place: { view: 'plan', tab: 'week', ...(wk.w === mon0 ? {} : { week: wk.w }) }, way: 'in' }));
-    const list = make('div', 'mo-lines');
-    for (const i of wk.marks) list.append(lineEl(plan, i, { date: md(i.task.day) }));
-    for (const i of wk.loose) list.append(lineEl(plan, i));
-    // "+ Add" in every week: a line for some day that week.
-    const add = plan.addRow(`week:${wk.w}`, 'Add for this week');
-    add.classList.add('mo-add');
-    add.querySelector('input').setAttribute('aria-label', `Add for ${weekName(wk.w, today).toLowerCase()}`);
-    list.append(add);
-    const dots = make('div', 'mo-days');
+    const row = make('div', 'pm-row');
+    const no = make('button', 'pm-wk');
+    no.type = 'button';
+    no.dataset.act = 'to-week';
+    no.dataset.week = wk.w;
+    no.title = 'Open this week';
+    no.setAttribute('aria-label', `Open the week of ${long(wk.w, { month: 'long', day: 'numeric' })}`);
+    row.append(no);
     for (const d of wk.days) {
-      const c = make('button', `mo-day${d.iso === today ? ' today' : ''}${d.iso < today ? ' past' : ''}`);
-      c.type = 'button';
-      c.dataset.drop = `day:${d.iso}`;
-      c.title = `${long(d.iso, { weekday: 'long', month: 'short', day: 'numeric' })}${d.lines.length ? `: ${d.lines.map((x) => clip(byId.get(x.id)?.row.text, 30)).join(', ')}` : ''}`;
-      c.setAttribute('aria-label', `${long(d.iso, { weekday: 'long', month: 'long', day: 'numeric' })}, ${d.lines.filter((x) => !x.done).length} open`);
-      const dd = make('span', 'mo-dots');
-      for (const x of d.lines.slice(0, 8)) dd.append(make('i', x.done ? 'on' : ''));
-      if (d.lines.length > 8) dd.append(make('em', '', `+${d.lines.length - 8}`));
-      c.append(make('em', 'mo-dn', `${long(d.iso, { weekday: 'narrow' })} ${dateOf(d.iso).getDate()}`), dd);
-      c.addEventListener('click', () => plan.intoDay(d.iso));
-      dots.append(c);
+      const other = ym(d.iso) !== m;
+      const cell = make('section', `pm-cell${d.today ? ' today' : ''}${other ? ' other' : ''}${d.iso < today ? ' past' : ''}`);
+      cell.dataset.day = d.iso;
+      const h = make('button', 'pm-h');
+      h.type = 'button';
+      h.dataset.act = 'open-day';
+      h.title = `Open ${long(d.iso, { weekday: 'long', month: 'long', day: 'numeric' })}`;
+      h.append(make('b', '', String(dateOf(d.iso).getDate())));
+      cell.append(h);
+      const lines = [...d.open, ...d.done];
+      const l = make('div', 'pw-list');
+      l.dataset.day = d.iso;
+      if (grid.classList.contains('dots')) {
+        // A phone: a dot a line (filled when done); a tap goes into the day.
+        const dots = make('span', 'pm-dots');
+        for (const i of lines.slice(0, 6)) dots.append(make('i', i.row.fields?.done ? 'on' : ''));
+        if (lines.length > 6) dots.append(make('em', '', `+${lines.length - 6}`));
+        l.append(dots);
+        for (const i of lines) { const c = plan.chip(i, { small: true }); c.classList.add('pm-hid'); l.append(c); }
+        cell.dataset.act = 'open-day';
+      } else {
+        lines.forEach((i, k) => { const c = plan.chip(i, { small: true }); if (k >= SHOW) c.classList.add('pm-hid'); l.append(c); });
+        if (lines.length > SHOW) {
+          const more = make('button', 'pm-more', `+${lines.length - SHOW} more`);
+          more.type = 'button';
+          more.dataset.act = 'open-day';
+          more.title = 'Open this day';
+          l.append(more);
+        }
+      }
+      cell.append(l);
+      row.append(cell);
     }
-    sec.append(h, list, dots);
-    box.append(sec);
+    grid.append(row);
   }
-  const loose = make('div', 'mo-months');
-  for (const mr of months) {
-    const sec = make('section', 'mo-month');
-    sec.dataset.drop = `month:${mr.m}`;
-    sec.append(make('h2', 'pl-label', monthWord(mr.m, today)));
-    const list = make('div', 'mo-lines');
-    for (const i of mr.lines) list.append(lineEl(plan, i));
-    if (!mr.lines.length) list.append(make('span', 'mo-none', hover.matches ? 'Drop a line here for sometime that month' : 'Nothing yet'));
-    sec.append(list);
-    loose.append(sec);
-  }
-  plan.sheet.replaceChildren(head, box, loose);
+
+  // Any day this month: a slim row under the grid, a place to drop too.
+  const any = make('section', 'pm-any');
+  any.dataset.drop = `month:${m}`;
+  any.append(make('h2', 'pl-label', thisMonth ? 'Any day this month' : `Any day in ${long(`${m}-15`, { month: 'long' })}`));
+  const chips = make('div', 'pw-list pw-chips');
+  chips.dataset.day = '';
+  for (const i of loose) chips.append(plan.chip(i));
+  chips.append(plan.addRow(`month:${m}`, 'Add'));
+  any.append(chips);
+
+  const top = make('div', 'pw-main pm-main');
+  top.append(grid, any);
+  const wrap = make('div', `pw-wrap pw-planner pm-planner${one ? ' one' : ''}`);
+  wrap.append(top, plan.shelfEl());
+  plan.sheet.replaceChildren(head, wrap);
+  plan.restore?.(plan.sheet, held);
   plan.just = null;
 }

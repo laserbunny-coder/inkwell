@@ -71,12 +71,10 @@ export function drawYear(plan) {
     box.dataset.drop = `month:${m.ym}`;
     const name = make('button', 'yr-name', m.year !== months[0].year && m.ym.endsWith('-01') ? `${m.label} ${m.year}` : m.label);
     name.type = 'button';
-    name.title = `Into ${m.label}: its four weeks`;
+    name.title = `Into ${m.label}`;
     name.addEventListener('click', () => {
-      // The month's first whole week (the one it starts in, if it starts on a Monday).
-      const w0 = weekOf(m.first)[0];
-      const week = m.ym === ym(today) ? null : w0 < m.first ? addDays(w0, 7) : w0;
-      plan.hooks.go({ view: 'plan', tab: 'ahead', ...(week ? { week } : {}) });
+      // Month is a calendar grid (Dec 2026): its place is the month's 1st.
+      plan.hooks.go({ view: 'plan', tab: 'ahead', ...(m.ym === ym(today) ? {} : { week: `${m.ym}-01` }) });
     });
     box.append(name);
     // Every line in the month, each one to drag (or hold on a phone) to

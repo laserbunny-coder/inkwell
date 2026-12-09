@@ -18,7 +18,7 @@ import { media, isTouch } from './device.js';
 import { make } from './dom.js';
 import { Now } from './now.js';
 import { drawYear } from './year.js';
-import { drawMonth } from './month.js';
+import { drawMonth, monthStep } from './month.js';
 import { isLight, lineName } from './firstlight.js';
 import { isTraining } from './training.js';
 import { PlanLines } from './planlines.js';
@@ -1743,6 +1743,8 @@ export class Plan {
     if (i && row.dataset.ghost) i = { ...i, ghost: row.dataset.ghost };
     if (act === 'week-prev' || act === 'week-next') return this.hooks.go({ view: 'plan', tab: 'week', week: addDays(weekOf(this.week || this.today)[0], act === 'week-prev' ? -7 : 7) });
     if (act === 'week-now') return this.hooks.go({ view: 'plan', tab: 'week' });
+    if (act === 'month-prev' || act === 'month-next') { const m = monthStep(this.week || this.today, act === 'month-prev' ? -1 : 1); return this.hooks.go({ view: 'plan', tab: 'ahead', ...(m === this.today.slice(0, 7) ? {} : { week: `${m}-01` }) }); }
+    if (act === 'month-now') return this.hooks.go({ view: 'plan', tab: 'ahead' });
     if (act === 'one-column') { try { localStorage.setItem('planOneCol', this.oneColumn() ? '0' : '1'); } catch { /* no storage */ } return this.redraw(); }
     // Everything zooms (Part 4): the month's name opens Month, the week's number that Week.
     if (act === 'to-month') { const m = el.dataset.month; return zoomTo({ place: { view: 'plan', tab: 'ahead', ...(m === this.today.slice(0, 7) ? {} : { week: `${m}-01` }) }, way: 'out' }); }

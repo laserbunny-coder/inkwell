@@ -109,13 +109,13 @@ try {
     await p.waitForFunction(() => history.state?.tab === 'week' && !history.state?.week);
   });
 
-  await check('Month is four weeks; the Year has its own stop (1), twelve months with Sometime this year', async () => {
+  await check('Month is a calendar grid; the Year has its own stop (1), twelve months with Sometime this year', async () => {
     await p.keyboard.press('2');
     await at(p, 'month');
-    await p.waitForSelector('.mo-weeks');
-    assert.equal(await p.locator('.mo-week').count(), 4, 'four weeks from this one');
-    assert.equal(await p.locator('.mo-week').first().locator('.mo-day').count(), 7, 'a week shows its seven days');
-    assert.match(await p.locator('.pl-top h1').first().innerText(), /Four weeks/);
+    await p.waitForSelector('#plan-sheet .pm-grid');
+    const cells = await p.locator('#plan-sheet .pm-cell').count();
+    assert.ok(cells >= 28 && cells % 7 === 0, `whole weeks (${cells} days)`);
+    assert.match(await p.locator('#plan-sheet .pl-top h1').first().innerText(), /\w+ 20\d\d/);
     await p.keyboard.press('-');
     await at(p, 'year');
     await p.waitForSelector('.yr-month');
@@ -125,7 +125,7 @@ try {
     assert.equal((await place(p)).tab, 'year', 'out from the Year does nothing');
     await p.keyboard.press('Enter');
     await at(p, 'month');
-    await p.waitForSelector('.mo-weeks');
+    await p.waitForSelector('#plan-sheet .pm-grid');
     await p.keyboard.press('1');
     await at(p, 'year');
     await p.waitForSelector('.yr-month');
@@ -133,8 +133,8 @@ try {
     assert.equal(await p.locator('.yr-later').isVisible(), true);
     await p.locator('.yr-month').nth(2).locator('.yr-name').click();
     await at(p, 'month');
-    assert.equal((await place(p)).tab, 'ahead', 'a month opens as four weeks');
-    assert.ok((await place(p)).week, 'from its first whole week');
+    assert.equal((await place(p)).tab, 'ahead', 'a month opens as its calendar');
+    assert.match((await place(p)).week, /-01$/, 'at its 1st');
   });
 
   await check('Today has three faces under its date, and comes back on the one used last', async () => {

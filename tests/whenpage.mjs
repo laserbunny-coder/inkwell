@@ -171,7 +171,7 @@ try {
 
   await check('the When picker by keyboard: Alt + W on a task, type “fri”, Enter', async () => {
     await go(page, { view: 'plan', tab: 'ahead' });
-    await page.locator('#plan-sheet .mo-line', { hasText: 'Color pass' }).first().focus();
+    await page.locator('#plan-sheet .pw-task', { hasText: 'Color pass' }).first().focus();
     await page.keyboard.press('Alt+KeyW');
     await page.waitForSelector('.when-pick');
     assert.deepEqual((await page.locator('.when-pick .wp-opt:not(.chip) .wp-l').allInnerTexts()).slice(0, 7), ['Today', 'Tomorrow', 'This week', 'Next week', 'This month', 'Later', 'Not planned']);
@@ -187,7 +187,7 @@ try {
   });
 
   await check('Esc closes the picker; Esc again closes the project pane first', async () => {
-    await page.locator('#plan-sheet .mo-line', { hasText: 'Rough cut Reel 2' }).first().focus();
+    await page.locator('#plan-sheet .pw-task', { hasText: 'Rough cut Reel 2' }).first().focus();
     await page.keyboard.press('Alt+KeyW');
     await page.waitForSelector('.when-pick');
     await page.keyboard.press('Escape');

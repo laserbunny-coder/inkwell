@@ -27,6 +27,7 @@ import { isoToday, isoOf } from '../dates.js';
 import { inPane } from '../panes.js';
 import { todayFace, facePlace, faceTo } from '../plan.js';
 import { addDays, weekOf } from '../tasks.js';
+import { monthStep } from '../month.js';
 import { addCommands } from './commandlist.js';
 import { body, gone, root, state } from '../main.js';
 import { bookPlace, go, lastPlace, setGoMotion } from './routing.js';
@@ -214,7 +215,8 @@ export async function zoomOut() {
   if (s === 'today' && p?.view === 'plan' && p.tab === 'now') return toStop('today');
   if (s === 'today' && p?.view === 'plan' && p.day) { const w = weekOf(p.day)[0]; return zoomGo({ view: 'plan', tab: 'week', ...(w === weekOf(isoOf())[0] ? {} : { week: w }) }, 'out'); }
   if (s === 'today') return toStop('week');
-  if (s === 'week' && p?.week && p.week > weekOf(isoOf())[0]) return zoomGo({ view: 'plan', tab: 'ahead', week: p.week }, 'out');
+  // Out of a week: the month most of it is in (a calendar grid, Dec 2026).
+  if (s === 'week' && p?.week) { const m = weekOf(p.week)[3].slice(0, 7); return zoomGo({ view: 'plan', tab: 'ahead', ...(m === isoOf().slice(0, 7) ? {} : { week: `${m}-01` }) }, 'out'); }
   if (s === 'week') return toStop('month');
   if (s === 'month') return toStop('year');
   if (s === 'project') {
@@ -254,10 +256,10 @@ function pan(dir) {
     const d = addDays(p.day || isoOf(), dir);
     return zoomGo({ view: 'plan', tab: p.tab, ...(d === isoOf() ? {} : { day: d }) }, dir > 0 ? 'next' : 'prev');
   }
-  // The four weeks: four weeks on (Part 3).
+  // Month: the month before or after.
   if (p?.view === 'plan' && p.tab === 'ahead') {
-    const from = addDays(weekOf(p.week || isoOf())[0], dir * 28);
-    return zoomGo({ view: 'plan', tab: 'ahead', ...(from === weekOf(isoOf())[0] ? {} : { week: from }) }, dir > 0 ? 'next' : 'prev');
+    const m = monthStep(p.week || isoOf(), dir);
+    return zoomGo({ view: 'plan', tab: 'ahead', ...(m === isoOf().slice(0, 7) ? {} : { week: `${m}-01` }) }, dir > 0 ? 'next' : 'prev');
   }
   // Where (Part 4): the next project, the next piece, the next bible page.
   return panPlace(p, dir);
