@@ -818,7 +818,7 @@ export class Plan {
     const b = (act, label, title = '') => { const x = make('button', `pl-pick-b${act === 'del' ? ' danger' : ''}`, label); x.dataset.pick = act; if (title) x.title = title; x.disabled = !n && act !== 'stop'; return x; };
     bar.replaceChildren(said,
       b('today', 'Today'), b('tomorrow', 'Tomorrow'), b('when', 'When…', 'Alt + W'), b('off', 'Off the day', 'Not planned: they wait under Not planned in Plan'),
-      b('done', 'Done'), b('del', 'Delete', 'Ctrl + Shift + Backspace'), b('stop', this.picking ? 'Done picking' : '✕', hover.matches ? 'Let go (Esc)' : 'Stop picking'));
+      b('done', 'Done'), b('del', 'Delete', 'Delete'), b('stop', this.picking ? 'Done picking' : '✕', hover.matches ? 'Let go (Esc)' : 'Stop picking'));
   }
 
   async pickAct(e) {
@@ -2055,7 +2055,9 @@ export class Plan {
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && this.nudge(e)) return;
     const onTask = !e.target.closest?.('input, textarea, [contenteditable="true"]') && e.target.closest?.('[data-task]');
     // Ctrl + Shift + Backspace, as in the outline: the task (or the ones picked) to the Trash.
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete') && (onTask || this.sel?.size)) {
+    // Delete on its own does the same, out of text (Michael, Dec 8 2026).
+    const plainDel = e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.target.closest?.('input, textarea, [contenteditable="true"]');
+    if ((plainDel || ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete'))) && (onTask || this.sel?.size)) {
       e.preventDefault();
       const ids = this.sel?.size ? [...this.sel] : [onTask.dataset.task];
       this.remove(ids.map((x) => this.item(x)).filter(Boolean));
