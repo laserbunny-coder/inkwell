@@ -1,0 +1,87 @@
+/* Grouped steps (Dec 2026): a project's Steps page as an outline. A circle
+   is a step, no circle a heading; notes fold into a chip; counts on the right. */
+.nb-steps #outline-editor .line-box { border-radius: 50%; }
+.nb-steps #outline-editor li.st-head > p { font-weight: 600; }
+.nb-steps #outline-editor li.st-head.st-gone > p { font-weight: inherit; }
+.nb-steps #outline-editor li.st-note > p { font-size: .86em; color: var(--muted); }
+.nb-steps #outline-editor li.st-shut, .nb-steps #outline-editor li.st-gone { display: none; }
+/* A step whose lines are all notes folds them with its chip, not its triangle. */
+.nb-steps #outline-editor li.st-only-notes > .line-gutter .fold { display: none; }
+.nb-steps #outline-editor li.st-only-notes.folded > ul { display: block; }
+/* The faint dashed circle on a heading: hover, on a mouse only. */
+.st-ghost { display: none; }
+.nb-steps #outline-editor .st-ghost { display: block; position: absolute; left: -1.5em; top: .32em; width: 1.02em; height: 1.02em; padding: 0; margin: 0; border: 1.5px dashed var(--faint); border-radius: 50%; background: transparent; cursor: pointer; opacity: 0; font-size: inherit; z-index: 1; }
+.nb-steps #outline-editor li.st-head > p { position: relative; }
+@media (hover: hover) {
+  .nb-steps #outline-editor li.st-head:hover > .st-ghost, .nb-steps #outline-editor .st-ghost:focus-visible { opacity: .75; }
+  .nb-steps #outline-editor .st-ghost:hover { border-color: var(--accent); opacity: 1; }
+}
+@media (hover: none) { .nb-steps #outline-editor .st-ghost { display: none; } }
+.nb-steps #outline-editor .st-notes { margin-left: .6em; padding: 0 .55em; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--muted); font: .62em/1.7 var(--ui, inherit); cursor: pointer; vertical-align: .15em; user-select: none; }
+.nb-steps #outline-editor .st-notes:hover, .nb-steps #outline-editor .st-notes.on { color: var(--accent); border-color: var(--accent); }
+.nb-steps #outline-editor .st-count { float: right; margin-left: .8em; font: .64em/2.5 var(--ui, inherit); color: var(--faint); font-variant-numeric: tabular-nums; user-select: none; }
+.nb-steps #outline-editor li.has-kids > p > .st-count { margin-right: .2em; }
+.nb-steps #outline-editor .st-count.all { color: var(--accent); opacity: .8; }
+/* No day yet is the usual case here: the label says nothing then. */
+.nb-steps #outline-editor .task-chip[data-none] { opacity: 0; }
+.nb-steps #outline-editor li:hover > p > .task-chip[data-none], .nb-steps #outline-editor .task-chip[data-none]:focus-visible { opacity: 1; }
+@media (hover: none) { .nb-steps #outline-editor .task-chip[data-none] { display: none; } }
+
+/* The head: what's open, Show done, Outline / Side by side. */
+.nb-steps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 2px 0 10px; font: 13px var(--ui); color: var(--muted); }
+.nb-steps-bar[hidden] { display: none; }
+.nb-steps-bar .st-sum { margin-right: auto; }
+.nb-steps-bar button { border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 99px; padding: 5px 12px; font: inherit; cursor: pointer; min-height: 32px; }
+.nb-steps-bar button:hover { color: var(--ink); border-color: var(--faint); }
+.nb-steps-bar button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.st-faces { display: inline-flex; gap: 4px; }
+
+/* Side by side: the top groups as columns (desktop). */
+.notebook.st-side .nb-sheet { max-width: none; }
+.notebook.st-side #outline-editor .ProseMirror > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 22px; align-items: start; padding-left: 1.6em; }
+.notebook.st-side #outline-editor .ProseMirror > ul > li { border-top: 1px solid var(--line); padding-top: 6px; }
+
+/* Steps written elsewhere in the project, at the foot. */
+.st-else { margin: 26px 0 10px; font: 14px var(--ui); }
+.st-else[hidden] { display: none; }
+.st-else-head { color: var(--faint); font-size: 12.5px; margin-bottom: 6px; }
+.st-else-title { color: var(--muted); font-weight: 600; margin: 8px 0 2px; }
+.st-else-row { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.st-else-row.done .st-else-words { text-decoration: line-through; color: var(--muted); }
+.st-else-ring { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--muted); border-radius: 50%; background: none; padding: 0; cursor: pointer; }
+.st-else-row.done .st-else-ring { background: var(--accent); border-color: var(--accent); }
+.st-else-words { flex: 1 1 auto; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; padding: 4px 0; }
+.st-else-into { border: 0; background: none; color: var(--faint); font: 12.5px var(--ui); cursor: pointer; padding: 6px; }
+.st-else-into:hover { color: var(--accent); }
+
+/* The phone row's ○ / H and Group: only on a Steps page. */
+.outline-bar .bar-steps { display: none; }
+body:has(.notebook.nb-steps) .outline-bar:not(.in-plan) .bar-steps { display: inline-block; font-size: 12px; }
+
+/* Picking lines on a phone to group them. */
+.st-pickbar { position: fixed; left: 8px; right: 8px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 80; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--panel, var(--bg)); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.18); font: 14px var(--ui); }
+.st-pickbar[hidden] { display: none; }
+.st-pick-n { flex: 1; color: var(--muted); }
+.st-pickbar button { border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 99px; padding: 8px 14px; font: inherit; min-height: 40px; }
+.st-pickbar .st-pick-group { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+
+/* The Steps outline in place, under its line on the project's home. */
+.wo-kids > li.st-place-wrap { display: block; padding: 0; min-height: 0; }
+.wo-kids > li.st-place-wrap::before { content: none; }
+.st-place { list-style: none; margin: 0; padding: 0; }
+.st-place .st-place { padding-left: 22px; border-left: 1px solid var(--line); margin-left: 8px; }
+.st-pl-row { position: relative; display: flex; align-items: baseline; gap: 4px 10px; min-height: 36px; padding: 4px 34px 4px 0; flex-wrap: wrap; }
+.st-pl-ring { flex: none; align-self: center; width: 17px; height: 17px; padding: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: none; cursor: pointer; }
+.st-pl-ring:hover { border-color: var(--accent); }
+.st-pl-ring[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.st-pl-words { border: 0; background: none; padding: 2px 0; color: var(--ink); font: 400 16px/1.35 var(--prose); text-align: left; cursor: text; min-width: 0; flex: 0 1 auto; }
+.st-pl-head > .st-pl-row > .st-pl-words { font-weight: 600; }
+.st-pl-words:hover { color: var(--accent); }
+.st-pl-notes { border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--muted); font: 11.5px/1.7 var(--ui); padding: 0 8px; cursor: pointer; }
+.st-pl-notes.on, .st-pl-notes:hover { color: var(--accent); border-color: var(--accent); }
+.st-pl-count { margin-left: auto; font: 12px var(--ui); color: var(--faint); font-variant-numeric: tabular-nums; }
+.st-pl-count.all { color: var(--accent); }
+.st-pl-fold { position: absolute; right: 0; top: 4px; width: 28px; height: 28px; border: 0; background: none; color: var(--muted); border-radius: 6px; cursor: pointer; font-size: 12px; }
+.st-pl-fold:hover { background: var(--tint); color: var(--ink); }
+.st-pl-notelist { list-style: none; margin: 0 0 4px 27px; padding: 0; font: 13.5px/1.5 var(--ui); color: var(--muted); }
+.st-pl-notelist li::before { content: '– '; color: var(--faint); }

@@ -78,11 +78,11 @@ try {
 
   await check('on the project’s page: Nate’s step shows with his name', async () => {
     await go(page, { view: 'world', id: 'wd_acro', part: 'steps' });
-    await page.waitForFunction(() => document.documentElement.dataset.view === 'world' && document.querySelectorAll('#wh-steps .pl-task').length >= 1);
+    await page.waitForFunction(() => document.documentElement.dataset.view === 'notebook' && document.querySelectorAll('#outline-editor li.st-step').length >= 1);
     await still(page);
-    const nate = page.locator('#wh-steps .pl-task', { hasText: 'Film the class promo' });
+    const nate = page.locator('#outline-editor li.st-step', { hasText: 'Film the class promo' });
     assert.equal(await nate.count(), 1, 'planning views show everyone’s');
-    assert.equal(await nate.locator('.pl-owner').innerText(), 'Nate');
+    assert.match(await nate.locator('.task-chip').innerText(), /^Nate/);
   });
 
   await check('“Hand to Nate” gives it to him and it leaves your day; “Make it mine” takes it back', async () => {
@@ -96,8 +96,8 @@ try {
     assert.equal((await get(page, 'li_q')).fields.task.owner, 'Nate');
     await page.waitForFunction(() => ![...document.querySelectorAll('#plan-sheet .pl-task .pl-words')].some((x) => x.textContent === 'QuickBooks catch-up'));
     await go(page, { view: 'world', id: 'wd_acro', part: 'steps' });
-    await page.waitForFunction(() => [...document.querySelectorAll('#wh-steps .pl-task')].some((x) => /QuickBooks/.test(x.textContent)));
-    await page.locator('#wh-steps .pl-task', { hasText: 'QuickBooks' }).click({ button: 'right' });
+    await page.waitForFunction(() => [...document.querySelectorAll('#outline-editor li.st-step')].some((x) => /QuickBooks/.test(x.textContent)));
+    await page.locator('#outline-editor li.st-step', { hasText: 'QuickBooks' }).locator('.task-chip').click({ force: true });
     await page.locator('.pop-menu .pop-item', { hasText: 'Make it mine' }).first().click();
     await sleep(500);
     assert.equal((await get(page, 'li_q')).fields.task.owner, null);

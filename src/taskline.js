@@ -76,6 +76,7 @@ export const TaskLine = Extension.create({
         b.contentEditable = 'false';
         b.dataset.eid = node.attrs.eid;
         b.textContent = words;
+        if (/^No day/.test(words)) b.dataset.none = '1';
         b.title = 'A task: click to change its day or how long it takes';
         return b;
       }, { side: 1, key: `t-${node.attrs.eid}-${words}`, ignoreSelection: true }));

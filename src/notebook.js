@@ -23,6 +23,7 @@ import { checkLineDecos, diffLineDecos } from './linedecos.js';
 import { taskOf, chipLabel, setTask, unTask, isoOf } from './tasks.js';
 import { isTouch } from './device.js';
 import { pad } from './dates.js';
+import { StepsRules, isStepsPage } from './steps.js';
 import { JournalLine, withJournal, intoJournal, isJournalId, journalIn, journalId } from './journal.js';
 
 // The notebook: a page for every day, plus named pages, all written as nested
@@ -109,8 +110,12 @@ export function mirrorEid(gatherer, source) {
 const EMPTY = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }] };
 
 export class Notebook {
-  constructor({ onPick, onOpen, onStatus, onChange, onPlace, onZoom, onSources, onLink, onTaskChip, onTasks, onJournals }) {
+  constructor({ onPick, onOpen, onStatus, onChange, onPlace, onZoom, onSources, onLink, onTaskChip, onTasks, onJournals, onSteps }) {
     this.onZoom = onZoom || (() => {});
+    // Grouped steps (steps.js): lines that just became steps in the words,
+    // made tasks once saved; and what a Steps page holds, for its head.
+    this.fresh = new Set();
+    this.onSteps = onSteps || (() => {});
     this.onTasks = onTasks || (() => {});
     this.origins = new Map();
     this.onOpen = onOpen;
@@ -119,6 +124,7 @@ export class Notebook {
     this.onLink = onLink || (() => {});
     this.store = new OutlineStore((s) => {
       onStatus(s);
+      if (s === 'saved' && this.fresh.size) this.syncSteps();
       // New pages, days and tags show on the shelves once they're saved.
       if (s === 'saved') { clearTimeout(this.shelfTimer); this.shelfTimer = setTimeout(() => this.onChange(), 600); }
     }, onSources);
@@ -134,12 +140,21 @@ export class Notebook {
         VoiceChip, SlashMenu, Suggest,
         TaskLine.configure({
           task: (eid) => taskOf(this.store.cache.get(eid)),
-          label: (t, done) => chipLabel(t, done),
+          // Someone else's (Nate's on the Acro HQ board) says whose it is.
+          label: (t, done) => [t.owner && t.owner !== 'me' && !done ? String(t.owner) : '', chipLabel(t, done)].filter(Boolean).join(' · '),
           onChip: (eid, el) => onTaskChip?.(eid, el),
           onToggle: (eid) => this.toggleTask(eid),
           note: (eid) => { const r = this.store.cache.get(eid); const a = amountsOf(r); return a ? { text: a } : filedNote(r); }
         }),
-        LinkCatch.configure({ onCatch: (eid, url) => this.caughtLink(eid, url) })
+        LinkCatch.configure({ onCatch: (eid, url) => this.caughtLink(eid, url) }),
+        StepsRules.configure({
+          on: () => this.steps,
+          isStep: (eid) => !!taskOf(this.store.cache.get(eid)),
+          mark: (eid) => this.fresh.add(eid),
+          ghost: (eid) => this.makeStep(eid),
+          toHeading: (eid) => this.makeHeading(eid),
+          counted: (n) => this.onSteps(n)
+        })
       ],
       content: EMPTY,
       onUpdate: ({ editor }) => this.store.change(editor.state.doc)
@@ -199,12 +214,78 @@ export class Notebook {
     if (!row || row.deleted || row.fields?.mirror || isJournalId(eid)) return null;
     const today = isoOf();
     const was = taskOf(row);
+    // On a project's Steps page it switches between step and heading, and a
+    // step gets no day (Dec 2026): planning it is a choice of its own.
+    if (this.steps) return was ? this.makeHeading(eid) : this.makeStep(eid);
     const next = was ? await unTask(eid) : await setTask(eid, { day: this.isDay && this.page.title > today ? this.page.title : today, order: Date.now() / 1000 });
     if (!next) return null;
     this.store.cache.set(eid, next);
     this.taskChanged(next);
     this.onTasks();
     return next;
+  }
+
+  // ---------- a project's Steps page (steps.js) ----------
+  get steps() { return isStepsPage(this.page?.id); }
+
+  setBox(eid, box) {
+    const ed = this.editor;
+    ed.state.doc.descendants((node, pos) => {
+      if (node.type.name !== 'listItem' || node.attrs.eid !== eid) return true;
+      if (node.attrs.box !== box) ed.view.dispatch(ed.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, box }));
+      return false;
+    });
+  }
+
+  // A heading becomes a step: a circle, and a task with no day.
+  async makeStep(eid) {
+    if (!eid || !this.page) return null;
+    this.setBox(eid, true);
+    await this.store.flush(this.editor.state.doc);
+    const row = this.store.cache.get(eid);
+    if (!row || row.deleted || row.fields?.mirror) return null;
+    this.fresh.delete(eid);
+    const next = taskOf(row) ? row : await setTask(eid, { day: null, order: Date.now() / 1000 });
+    if (!next) return null;
+    this.store.cache.set(eid, next);
+    this.taskChanged(next);
+    this.onTasks();
+    return next;
+  }
+
+  // A step becomes a heading: its circle goes; its words and lines stay.
+  async makeHeading(eid) {
+    if (!eid || !this.page) return null;
+    this.fresh.delete(eid);
+    this.setBox(eid, false);
+    await this.store.flush(this.editor.state.doc);
+    const row = this.store.cache.get(eid);
+    if (!row || !taskOf(row)) { redrawTasks(this.editor); return row || null; }
+    const next = await unTask(eid);
+    if (next) this.store.cache.set(eid, next);
+    redrawTasks(this.editor);
+    this.onTasks();
+    return next;
+  }
+
+  // Lines that became steps in the words (a new line, "[] ") are tasks once
+  // they have words and are saved.
+  async syncSteps() {
+    if (!this.steps || this.syncing) return;
+    this.syncing = true;
+    try {
+      const made = [];
+      for (const eid of [...this.fresh]) {
+        const row = this.store.cache.get(eid);
+        if (!row) continue;
+        if (row.deleted || taskOf(row) || row.fields?.box !== true) { this.fresh.delete(eid); continue; }
+        if (!String(row.text || '').trim()) continue;
+        this.fresh.delete(eid);
+        const next = await setTask(eid, { day: null, order: Date.now() / 1000 });
+        if (next) { this.store.cache.set(eid, next); made.push(next); }
+      }
+      if (made.length) { redrawTasks(this.editor); this.onTasks(); }
+    } finally { this.syncing = false; }
   }
 
   // A task on this page changed outside its words (its day, its box): show it.
@@ -363,6 +444,8 @@ export class Notebook {
     const loaded = await this.store.load(id, fallback);
     const { recovered } = loaded;
     this.page = this.store.page;
+    this.fresh.clear();
+    $('.notebook')?.classList.toggle('nb-steps', this.steps);
     const doc = this.journaled(loaded.doc);
     loadDoc(this.editor, doc);
     this.store.noteShown(this.editor.state.doc, !recovered);

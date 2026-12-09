@@ -597,6 +597,7 @@ function wireQuickInserts() {
     // Alt + 0 to 6: the pages (Overview, then Gather to Deliver).
     // Alt + G: Go to… a piece, page, look or step in the project you're in.
     else if (e.altKey && !m && !e.shiftKey && e.code === 'KeyG' && ['world', 'piece'].includes(strip.ctx?.scope)) { e.preventDefault(); openGoTo(); }
+    else if (e.altKey && !m && !e.shiftKey && e.code === 'Digit6' && ['world', 'piece'].includes(strip.ctx?.scope)) { e.preventDefault(); goPage('steps'); }
     else if (e.altKey && !m && !e.shiftKey && /^Digit[0-6]$/.test(e.code) && strip.byNumber(Number(e.code.slice(5)))) { e.preventDefault(); goPage(strip.byNumber(Number(e.code.slice(5)))); }
     // Alt+C: Capture, recording at once; Alt+C again keeps it.
     // Alt + C talks, and lands where you are (Alt + V, the old draft key, does the same).

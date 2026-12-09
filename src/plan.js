@@ -2092,7 +2092,8 @@ export class Plan {
   // The label after a task's words on a page was clicked.
   async chipMenu(id, anchor) {
     this.items = await loadTasks();
-    const i = this.item(id);
+    // Someone else's (Nate's) is on no day of yours, but its label still has a menu.
+    const i = this.item(id) || (await loadTasks(undefined, { withAway: true })).find((x) => x.row.id === id);
     if (i) this.menu(i, anchor);
   }
 

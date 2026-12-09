@@ -83,6 +83,7 @@ import './sidenotes.js';
 import './talk.js';
 import './hstrip.js';
 import './hstrip.css';
+import './steps.css';
 import './calendar.js';
 import './claudenotes.js';
 import './claudeknows.js';

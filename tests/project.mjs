@@ -141,15 +141,23 @@ const pick = async (p, label) => {
   await sleep(300);
 };
 const facts = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#wh-facts dt')].map((dt) => [dt.textContent, dt.nextElementSibling.innerText.trim()])));
-const steps = (p) => p.locator('#wh-steps .pl-task .pl-words').allInnerTexts();
-const step = (p, text) => p.locator('#wh-steps .pl-task', { hasText: text });
-// Its steps are in the Steps zoom (Next step · all N › on the home).
+// Its steps are on its Steps page, an outline (grouped steps, Dec 2026).
+const steps = (p) => p.evaluate(() => [...document.querySelectorAll('#outline-editor li.st-step')].filter((li) => li.offsetParent).map((li) => li.querySelector(':scope > p').firstChild?.textContent || ''));
+const step = (p, text) => p.locator('#outline-editor li.st-step', { has: p.locator(':scope > p', { hasText: text }) }).first();
 const stepsOf = async (p, id = 'wd_nb') => {
   await go(p, { view: 'world', id, part: 'steps' });
-  await p.waitForFunction(() => document.querySelector('.wp-sheet')?.dataset.part === 'steps' && document.querySelector('#wh-steps .pl-add'));
+  await p.waitForFunction((pid) => document.documentElement.dataset.view === 'notebook' && history.state?.pageId === pid && document.querySelector('.notebook.nb-steps'), `steps-${id}`);
   await still(p);
   await sleep(300);
 };
+// The caret at the end of a line's words (or of the page's last line).
+const caretEnd = (p, text) => p.evaluate((text) => {
+  const ed = window.__outline;
+  let hit = null;
+  ed.state.doc.descendants((n, pos) => { if (n.type.name === 'listItem' && (text == null || n.firstChild.textContent === text)) hit = { n, pos }; return true; });
+  ed.commands.focus();
+  ed.commands.setTextSelection(hit.pos + 1 + hit.n.firstChild.nodeSize - 1);
+}, text).then(() => sleep(150));
 const world = async (p, id = 'wd_nb') => {
   await go(p, { view: 'world', id });
   await p.waitForFunction((t) => document.documentElement.dataset.view === 'world' && document.querySelector('#wh-seat')?.textContent && document.querySelector('#wh-title')?.dataset.id !== t, id);
@@ -275,49 +283,50 @@ try {
     await world(page);
   });
 
-  await check('Steps: the project’s own tasks, dated ones first, with where one is written when it isn’t the Steps page', async () => {
+  await check('Steps: the project’s Steps page as an outline, with steps written elsewhere at its foot', async () => {
     await stepsOf(page);
-    assert.match(await page.locator('#wh-steps .wp-sec').innerText(), /^steps\s+1 of 4 done$/i);
-    assert.deepEqual(await steps(page), ['Star the stills for shot 3', 'Board Reel 2', 'Write Kenji’s second verse', 'Pick the bakery’s colours']);
-    // Plain rows: where it's written and its day are said in its ⋯.
-    const said = async (text) => { await step(page, text).locator('.pl-more').click(); await page.waitForSelector('.pop-menu'); const t = await page.locator('.pop-menu').innerText(); await page.locator('.pop-menu .pop-item').first().press('Escape'); await page.waitForSelector('.pop-menu', { state: 'detached' }); return t; };
-    assert.match(await said('Star the stills'), /· Tomorrow/i);
-    assert.match(await said('Board Reel 2'), /· Thu/i);
-    assert.ok(await step(page, 'Pick the bakery').evaluate((el) => el.classList.contains('done')));
-    assert.ok(!(await steps(page)).includes('Order the storage drive'), 'a task from elsewhere stays out');
+    assert.equal(await page.locator('#nb-steps .st-sum').innerText(), '2 open');
+    assert.deepEqual(await steps(page), ['Board Reel 2', 'Write Kenji’s second verse']);
+    assert.match(await step(page, 'Board Reel 2').locator('.task-chip').innerText(), /Thu/);
+    assert.match(await page.locator('#nb-steps .st-showdone').innerText(), /Show done \(1\)/);
+    await page.waitForSelector('#nb-steps-else .st-else-row');
+    assert.deepEqual(await page.locator('#nb-steps-else .st-else-words').allInnerTexts(), ['Star the stills for shot 3']);
+    assert.ok(!(await page.locator('#nb-steps-else').innerText()).includes('Order the storage drive'), 'a task from elsewhere stays out');
   });
 
   await check('a step added here lives on the project’s Steps page, with no day yet', async () => {
-    const input = page.locator('#wh-steps input[data-add]');
-    assert.equal(await input.getAttribute('placeholder'), 'Add a step');
-    await input.fill('Record the bakery jingle 45m');
-    await input.press('Enter');
-    await page.waitForFunction(() => /1 of 5 done/.test(document.querySelector('#wh-steps .wp-sec')?.innerText || ''));
-    const t = (await all(page)).find((r) => r.text === 'Record the bakery jingle');
+    await caretEnd(page, 'Write Kenji’s second verse');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Record the bakery jingle');
+    await page.waitForFunction(() => /3 open/.test(document.querySelector('#nb-steps .st-sum')?.innerText || ''));
+    await sleep(1200);
+    const t = (await all(page)).find((r) => r.text === 'Record the bakery jingle' && !r.deleted);
     assert.equal(t.parent_id, 'steps-wd_nb');
     assert.equal(t.fields.task.day, null);
-    assert.equal(t.fields.task.est, 45);
     assert.equal((await all(page)).filter((r) => r.kind === 'page' && r.title === 'Steps' && !r.deleted).length, 1, 'one Steps page, not two');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.add), 'steps', 'the caret stays for the next one');
-    assert.equal((await steps(page)).indexOf('Record the bakery jingle'), 4, 'after the dated ones (the done one keeps its place among them) and the older undated one');
   });
 
-  await check('a step’s day moves from its ⋯, and the next date follows; ticking it counts', async () => {
-    await step(page, 'Record the bakery jingle').locator('.pl-more').click();
+  await check('a step’s day moves from its label, and the next date follows; ticking it counts', async () => {
+    await step(page, 'Record the bakery jingle').locator('.task-chip').click({ force: true });
     await pick(page, 'Today');
-    await page.waitForFunction(() => document.querySelector('#wh-steps .pl-task .pl-words')?.innerText === 'Record the bakery jingle');
-    assert.equal((await all(page)).find((r) => r.text === 'Record the bakery jingle').fields.task.day, '2026-11-09');
+    await page.waitForFunction(async () => true);
+    await sleep(600);
+    assert.equal((await all(page)).find((r) => r.text === 'Record the bakery jingle' && !r.deleted).fields.task.day, '2026-11-09');
+    await world(page);
     await page.waitForFunction(() => /Today · Record the bakery jingle/.test(document.querySelector('#wh-facts')?.textContent || ''));
-    await step(page, 'Record the bakery jingle').locator('.pl-check').click();
-    await page.waitForFunction(() => /2 of 5 done/.test(document.querySelector('#wh-steps .wp-sec')?.innerText || ''));
+    await stepsOf(page);
+    await step(page, 'Record the bakery jingle').locator('.line-box').click();
+    await page.waitForFunction(() => /^2 open/.test(document.querySelector('#nb-steps .st-sum')?.innerText || ''));
+    await sleep(800);
+    assert.equal((await all(page)).find((r) => r.text === 'Record the bakery jingle' && !r.deleted).fields.done, true);
+    await world(page);
     await page.waitForFunction(() => /Tomorrow · Star the stills/.test(document.querySelector('#wh-facts')?.textContent || ''));
-    assert.equal(await page.locator('#wh-steps .pl-took').count(), 0, 'no “how long” question on a project’s page');
   });
 
-  await check('a step opens where it’s written, and today’s plan has the same task', async () => {
-    await step(page, 'Star the stills').locator('.pl-more').click();
-    await pick(page, 'Open it where it’s written');
-    await page.waitForFunction(() => document.documentElement.dataset.view === 'notebook');
+  await check('a step written elsewhere opens where it’s written', async () => {
+    await stepsOf(page);
+    await page.waitForSelector('#nb-steps-else .st-else-row');
+    await page.locator('#nb-steps-else .st-else-words', { hasText: 'Star the stills' }).click();
     await page.waitForFunction(() => /Shot list/.test(document.querySelector('#nb-title')?.innerText || ''));
     await world(page);
   });
@@ -377,13 +386,15 @@ try {
     assert.ok(await page.locator('#wh-calls').isHidden());
     assert.ok(await page.locator('#wh-crew').isHidden());
     assert.ok(await page.locator('#wh-turns').isHidden());
-    assert.deepEqual(await page.locator('#wh-outline > li > .wo-row > .wo-name').allInnerTexts(), ['Ideas', 'Notes', 'About'], 'no Pieces, Make or Deliver');
+    assert.deepEqual(await page.locator('#wh-outline > li > .wo-row > .wo-name').allInnerTexts(), ['Steps', 'Ideas', 'Notes', 'About'], 'no Pieces, Make or Deliver');
     await stepsOf(page, 'wd_camp');
-    const input = page.locator('#wh-steps input[data-add]');
-    await input.fill('Book the campsite for Friday night');
-    await input.press('Enter');
-    await page.waitForFunction(() => /0 of 1 done/.test(document.querySelector('#wh-steps .wp-sec')?.innerText || ''));
-    assert.equal((await all(page)).find((r) => r.text === 'Book the campsite for Friday night').parent_id, 'steps-wd_camp');
+    await caretEnd(page, null);
+    await page.keyboard.type('Book the campsite for Friday night');
+    await page.waitForFunction(() => /1 open/.test(document.querySelector('#nb-steps .st-sum')?.innerText || ''));
+    await sleep(1500);
+    const camp = (await all(page)).find((r) => r.text === 'Book the campsite for Friday night');
+    assert.equal(camp.parent_id, 'steps-wd_camp');
+    assert.ok(camp.fields.task?.v, 'the first line of a new Steps page is a step');
     assert.equal(await page.locator('#wh-task-box').count(), 0, 'no Daybook box: Daybook is retired');
     await world(page, 'wd_camp');
     // With no thread and no words of your own, a click on the line is where you write it.
@@ -435,7 +446,7 @@ try {
     assert.ok(await solo.locator('#wh-turns').isHidden());
     assert.match(await solo.locator('#wh-seat').innerText(), /^on stage$/i);
     await stepsOf(solo);
-    assert.equal((await steps(solo)).length, 4);
+    assert.equal((await steps(solo)).length, 2, 'the Steps page’s open steps');
     assert.deepEqual(solo.errors, []);
     await solo.context().close();
   });
@@ -451,7 +462,7 @@ try {
     assert.ok(await phone.locator('#wh-next-row').isVisible());
     await shot(phone, 'project-phone');
     await stepsOf(phone);
-    assert.ok(await phone.locator('#wh-steps .pl-task').first().isVisible());
+    assert.ok(await phone.locator('#outline-editor li.st-step').first().isVisible());
     await shot(phone, 'project-phone-steps');
     assert.deepEqual(phone.errors, []);
     await phone.context().close();

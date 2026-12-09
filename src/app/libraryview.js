@@ -12,9 +12,12 @@ import { pieceIndex, pickOf, setPick, fits, chipList, lineFor } from '../ideapie
 import { openParts, setPartOpen, pieceLine, inIdeaOrder, setIdeaOrder, stepKeys } from '../projectoutline.js';
 import { arrangeable, movableRow, refocus } from '../listkit.js';
 import { gatherItems } from '../stages.js';
-import { dayWord } from '../tasks.js';
+import { dayWord, stepsPage, tickTask } from '../tasks.js';
+import { descendants } from '../outline.js';
+import { stepTree, stepCounts, countWord, placeOpen, setPlaceOpen } from '../steps.js';
 import { newPage as pagesNew, isFinished, areas, bookType, hasManuscript, kindName, areaColor, newArea, pagesIn, loosePages, bookOf, stats, dailyMentions, ago, worlds, worldOf, piecesIn, worldTree, worldStats, usedLabels, SHAPES, shapeOf, nextLevel, newShaped, editedAt, defaultLabel, stageOf, nextLabel, setForNew, typeForSet, stageSetOf, stagesOf, isReady, isOut, toolsOf } from '../library.js';
 import { make } from '../dom.js';
+import { doubleTaps } from '../doubletap.js';
 import { isoToday, isoOf } from '../dates.js';
 import { addCommands } from './commandlist.js';
 import { $, editor, gone, notes, setGridTouched, state, store, view } from '../main.js';
@@ -748,6 +751,91 @@ function partLine(w, part, open, { count = '', meta = '', kids = null, zoom }) {
   return li;
 }
 
+// The Steps outline in place, under its line on the home: circles to tick,
+// headings, "2 of 12", notes behind a chip, ▸ at the far right of a line with
+// lines under it. A click on a line's words writes in it on the Steps page; a
+// double-click (or double tap) zooms into it there.
+async function stepsLine(w, on) {
+  const sp = stepsPage(w.id);
+  const tree = stepTree(sp, await descendants(sp));
+  const n = stepCounts(tree);
+  const write = (id) => go({ view: 'notebook', pageId: sp, line: id });
+  const zoomIn = (id) => go({ view: 'notebook', pageId: sp, zoom: id });
+  const shut = placeOpen();
+  const draw = (list) => {
+    const ul = make('ul', 'st-place');
+    for (const x of list) {
+      if (x.step && x.row.fields?.done) continue; // done ones wait on the Steps page (Show done)
+      if (x.note) continue; // notes sit behind their step's chip
+      const li = make('li', `st-pl ${x.step ? 'st-pl-step' : 'st-pl-head'}`);
+      li.dataset.id = x.row.id;
+      const row = make('div', 'st-pl-row');
+      if (x.step) {
+        const ring = make('button', 'st-pl-ring');
+        ring.type = 'button';
+        ring.setAttribute('role', 'checkbox');
+        ring.setAttribute('aria-checked', 'false');
+        ring.setAttribute('aria-label', `Done: ${x.row.text || 'this step'}`);
+        ring.addEventListener('click', async () => { ring.setAttribute('aria-checked', 'true'); await tickTask(x.row.id, true); plan?.soon(); await renderWorld(); });
+        row.append(ring);
+      }
+      const t = make('button', 'st-pl-words', x.row.text || 'Untitled');
+      t.type = 'button';
+      t.title = 'Click to write in it on the Steps page; double-click to zoom in';
+      let clickTimer = 0;
+      t.addEventListener('click', () => { clearTimeout(clickTimer); clickTimer = setTimeout(() => write(x.row.id), 300); });
+      t.addEventListener('dblclick', () => { clearTimeout(clickTimer); zoomIn(x.row.id); });
+      // On a phone a double tap zooms in (as everywhere).
+      doubleTaps(t, () => x.row.id, () => { clearTimeout(clickTimer); zoomIn(x.row.id); });
+      row.append(t);
+      if (x.notes) {
+        const open = shut.has(`n:${x.row.id}`);
+        const c = make('button', `st-pl-notes${open ? ' on' : ''}`, `${x.notes} note${x.notes === 1 ? '' : 's'}`);
+        c.type = 'button';
+        c.setAttribute('aria-expanded', String(open));
+        c.addEventListener('click', () => { setPlaceOpen(`n:${x.row.id}`, !open); renderWorld(); });
+        row.append(c);
+      }
+      const word = countWord(x);
+      if (word) row.append(make('span', `st-pl-count${x.d === x.t ? ' all' : ''}`, word));
+      const kids = x.kids.filter((k) => !k.note && !(k.step && k.row.fields?.done));
+      if (kids.length) {
+        const open = !shut.has(x.row.id);
+        const f = make('button', 'st-pl-fold', open ? '▾' : '▸');
+        f.type = 'button';
+        f.setAttribute('aria-expanded', String(open));
+        f.setAttribute('aria-label', `${open ? 'Fold' : 'Open'} ${x.row.text || 'this line'}`);
+        f.addEventListener('click', () => { setPlaceOpen(x.row.id, open); renderWorld(); });
+        row.append(f);
+      }
+      li.append(row);
+      if (x.notes && shut.has(`n:${x.row.id}`)) {
+        const nl = make('ul', 'st-pl-notelist');
+        for (const k of x.kids.filter((k) => k.note)) nl.append(make('li', '', k.row.text || ''));
+        li.append(nl);
+      }
+      if (kids.length && !shut.has(x.row.id)) li.append(draw(x.kids));
+      ul.append(li);
+    }
+    return ul;
+  };
+  const kids = [];
+  if (on) {
+    const outline = make('li', 'st-place-wrap');
+    if (tree.length) outline.append(draw(tree));
+    const add = make('button', 'wo-add', tree.length ? 'Write on the Steps page ›' : '+ Add a step');
+    add.type = 'button';
+    add.addEventListener('click', () => go({ view: 'notebook', pageId: sp }));
+    const also = make('li', 'wo-also');
+    also.append(add);
+    kids.push(outline, also);
+  }
+  const meta = n.all ? [`${n.open} open`, n.groups ? `${n.groups} group${n.groups === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') : 'none yet';
+  const part = { id: 'steps', label: 'Steps', about: 'Every step, grouped under headings: the Steps page', keys: 'Alt + 6' };
+  const li = partLine(w, part, on, { count: '', meta, kids, zoom: () => go({ view: 'world', id: w.id, part: 'steps' }) });
+  return li;
+}
+
 const kidLine = (text, run, { meta = '', depth = 0, cls = '' } = {}) => {
   const li = make('li', cls);
   if (depth) li.style.setProperty('--depth', depth);
@@ -775,6 +863,9 @@ async function drawOutline(w, s, { life, days }) {
     if (row.fields?.fixesFor) continue;
     bible.push({ row, depth, from: idx.many ? idx.name(idx.ofPage(row)) : '' });
   }
+  // Steps first (Dec 2026): the Steps page as an outline, on story worlds
+  // and life projects alike. Its name zooms into the page; ▸ opens it here.
+  lines.push(await stepsLine(w, open.has('steps')));
   for (const part of parts) {
     const on = open.has(part.id);
     if (part.id === 'ideas') {

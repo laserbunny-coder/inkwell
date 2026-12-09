@@ -20,6 +20,7 @@ import { moveLinePicker, sendSelectionPicker } from './quickinserts.js';
 import { captureHere, plan, writeOut } from './talking.js';
 import { besideItem, listSoon, paneMoves, planningView, pull, whenHere } from './beside.js';
 import { amountsMenu } from '../trainpage.js';
+import { stepItems, stepsAct, stepsCounted, stepsPlaced, wireSteps, elsewhereSoon } from './stepsview.js';
 
 // ---------- notebook ----------
 
@@ -109,9 +110,11 @@ function lineMenu(eid) {
     };
   }
   const fold = kids && { label: folded ? `Unfold the ${lines(under)} under it` : `Fold the ${lines(under)} under it`, keys: folded ? '⌘↓' : '⌘↑', run: () => { ed.view.dispatch(ed.state.tr.setMeta(foldKey, { fold: eid, on: !folded })); ed.commands.focus(); } };
+  const steps = stepItems(eid);
   return {
     title: `Line${under ? ` · ${lines(under)} under it` : ''}`,
     sections: [
+      ...(steps.length ? [steps] : []),
       [
         // On a phone, Fold leads the menu.
         ...(touch.matches ? [fold, zoom] : [zoom, fold]),
@@ -120,10 +123,11 @@ function lineMenu(eid) {
         // On a phone, When is in the bar above the keyboard instead.
         ...(touch.matches ? [] : [{ label: 'When…', keys: 'Alt+W', run: () => setTimeout(async () => { await notebook.store.flush(ed.state.doc); const li = ed.view.dom.querySelector(`li:has(> .line-gutter[data-eid="${CSS.escape(eid)}"])`); plan.pickWhenFor([eid], { anchor: li?.querySelector(':scope > p') || null }); }, 60) }])
       ],
-      [
+      // On a Steps page a circle is a step: no checklists or plain boxes there.
+      ...(steps.length ? [] : [[
         { label: node.attrs.checklist ? 'Not a checklist' : 'Checklist: boxes on the lines under it', run: on(() => { toggleChecklist(ed); ed.commands.focus(); }) },
         { label: hasBox(node, inChecklist) ? 'No box on this line' : 'Box on this line', run: on(() => { toggleBox(ed); ed.commands.focus(); }) }
-      ],
+      ]]),
       [
         { label: 'Outdent', keys: '⇧Tab', stay: true, half: 'indent', off: !nested, run: on(() => { ed.commands.focus(); outdentLines(ed); }) },
         { label: 'Indent', keys: 'Tab', stay: true, half: 'indent', off: index === 0, run: on(() => { ed.commands.focus(); indentLines(ed); }) },
@@ -215,10 +219,11 @@ function wireNotebook() {
     onOpen: openEntry,
     onStatus: (s) => {
       if (inNotebook()) statusEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved — check storage' : 'Saved';
-      if (s === 'saved') { listSoon(); plan?.soon(); document.dispatchEvent(new CustomEvent('inkwell:nowzoom-check')); }
+      if (s === 'saved') { listSoon(); plan?.soon(); elsewhereSoon(); document.dispatchEvent(new CustomEvent('inkwell:nowzoom-check')); }
     },
     onTaskChip: (eid, el) => (el?.dataset.train ? amountsMenu(eid, el, { wrote: (rows) => applyRemote(rows).then(() => notebook.redrawMarks()) }) : plan?.chipMenu(eid, el)),
-    onTasks: () => plan?.soon(),
+    onTasks: () => { plan?.soon(); elsewhereSoon(); },
+    onSteps: (n) => stepsCounted(n),
     onJournals: () => openEntry('journal'),
     onChange: () => { clearTimeout(railTimer); railTimer = setTimeout(renderRail, 100); },
     // A mirror edited a paragraph of the chapter that's open behind the notebook.
@@ -229,6 +234,7 @@ function wireNotebook() {
       if (!inNotebook()) return;
       remember({ view: 'notebook', pageId: page.id, ...(notebook?.zoom ? { zoom: notebook.zoom } : {}) });
       plan?.showDay(page);
+      stepsPlaced();
       pull?.setShown(planningView());
       $('#nb-more').replaceChildren(menuButton(() => (page.kind === 'page' ? pageMenu(page) : dayMenu()), page.kind === 'page' ? 'More for this page' : 'More for this day'));
       renderCrumb();
@@ -248,6 +254,7 @@ function wireNotebook() {
     const act = b.dataset.do;
     if (outlineBar.classList.contains('in-plan')) { planLines?.act(act); placeOutlineBar(); return; }
     const ed = notebook.editor;
+    if ((act === 'step' || act === 'group') && stepsAct(act)) { placeOutlineBar(); return; }
     if (act === 'talk') captureHere({ start: true });
     else if (act === 'undo') ed.chain().focus().undo().run();
     else if (act === 'redo') ed.chain().focus().redo().run();
@@ -285,6 +292,7 @@ function wireNotebook() {
   notebook.editor.on('blur', () => setTimeout(placeOutlineBar, 50));
   window.visualViewport?.addEventListener('resize', placeOutlineBar);
   window.visualViewport?.addEventListener('scroll', placeOutlineBar);
+  wireSteps();
 }
 
 export { caretSoon, currentEditor, notebook, placeOutlineBar, planLinesFocus, toggleTypewriter, wireNotebook };

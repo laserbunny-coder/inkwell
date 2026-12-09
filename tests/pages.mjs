@@ -126,7 +126,7 @@ try {
     await go(page, { view: 'world', id: 'wd_nb' });
     await page.waitForSelector('#wh-outline [data-part="ideas"] .wo-meta');
     assert.equal(await page.locator('#wh-logline').innerText(), 'A family bakery raises a troupe of hopeless ninjas.');
-    assert.deepEqual(await page.locator('#wh-outline > li > .wo-row > .wo-name').allInnerTexts(), ['Ideas', 'Bible', 'Pieces', 'Make', 'Deliver', 'About']);
+    assert.deepEqual(await page.locator('#wh-outline > li > .wo-row > .wo-name').allInnerTexts(), ['Steps', 'Ideas', 'Bible', 'Pieces', 'Make', 'Deliver', 'About']);
     assert.match(await page.locator('#wh-outline [data-part="ideas"] .wo-row').innerText(), /Ideas\s*3\s*to sort/);
     assert.match(await page.locator('#wh-outline [data-part="pieces"] .wo-meta').innerText(), /1 writing · 1 posted/i);
     assert.match(await page.locator('#wh-outline [data-part="make"] .wo-meta').innerText(), /1 shoot day/);
@@ -460,7 +460,7 @@ try {
     await sleep(500);
     const w = (await all(page)).find((r) => r.kind === 'world' && r.title === 'Kitchen remodel');
     assert.equal(w.fields.life, true);
-    assert.deepEqual(await page.locator('#wh-outline > li > .wo-row > .wo-name').allInnerTexts(), ['Ideas', 'Notes', 'About']);
+    assert.deepEqual(await page.locator('#wh-outline > li > .wo-row > .wo-name').allInnerTexts(), ['Steps', 'Ideas', 'Notes', 'About']);
     assert.equal(await page.locator('#wh-task-box').count(), 0, 'no Daybook box: Daybook is retired');
     assert.ok(await page.locator('#wh-next-row').isVisible());
     await shot(page, 'pages-life');
