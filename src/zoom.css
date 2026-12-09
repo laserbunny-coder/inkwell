@@ -97,21 +97,6 @@ html.zoom body:is(.typing, .kb-up, .script-bar-on, .outline-bar-on, .go-on) .zm-
 .zm-dayside { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 2px 10px; align-self: flex-end; }
 .zm-dayside .zm-faces { align-self: auto; }
 
-/* ---------- Year ---------- */
-.yr-months { display: grid; grid-auto-rows: min-content; align-content: start; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 14px; margin: 18px 0 26px; font-family: var(--ui); }
-.yr-month { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 0 12px; border-top: 1px solid var(--line); min-width: 0; }
-.yr-name { border: 0; background: none; padding: 0; color: var(--ink); font: 400 19px var(--title, var(--prose)); cursor: pointer; text-align: left; }
-.yr-name:hover { color: var(--accent); }
-.yr-month.yr-now .yr-name::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 8px; vertical-align: 3px; }
-.yr-n { color: var(--muted); font-size: 12.5px; min-height: 1.3em; }
-.yr-day { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-.yr-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.yr-more { color: var(--faint); font-size: 12px; }
-.yr-later { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-family: var(--ui); }
-.yr-line { border: 0; background: none; padding: 4px 0; color: var(--ink); font: 15.5px/1.4 var(--prose); cursor: pointer; text-align: left; }
-.yr-line:hover { color: var(--accent); }
-.yr-foot { margin-top: 18px; }
-
 /* ---------- true focus: typing in a piece, only the words are left ---------- */
 html.zoom body.typing.in-piece :is(.zm-ruler, .zm-mic) { opacity: 0; }
 html.zoom body.typing.in-piece .topbar, html.zoom.has-rail body.typing.in-piece .topbar { opacity: 0 !important; transition: opacity var(--t2, .24s) ease; }
@@ -129,7 +114,6 @@ html.zoom body.typing.in-piece.peek-top .topbar, html.zoom.has-rail body.typing.
   .zm-stop.home .zm-word::before { margin-right: 4px; }
   html.zoom body { padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
   html.zoom .zm-mic { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); width: 50px; height: 50px; }
-  .yr-months { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (--touch) {
   /* Two fingers are the zoom's, not the browser's: pinching steps in and out, it never blows the page up. */
@@ -319,12 +303,6 @@ html.zoom .zm-np:hover, html.zoom .zm-np[aria-expanded="true"] { color: var(--in
 .mo-months { display: flex; flex-direction: column; gap: 4px; margin-top: 22px; }
 .mo-month { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .mo-month .pl-label { margin: 0 0 6px; }
-.yr-month .yr-line.in { display: flex; align-items: baseline; gap: 7px; max-width: 100%; margin-top: 1px; padding: 3px 0; font: 13.5px/1.35 var(--ui); color: var(--soft); }
-.yr-month .yr-line.in:hover { color: var(--ink); }
-.yr-line.mark .yr-day::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; transform: rotate(45deg); background: var(--muted); vertical-align: 1px; }
-.yr-line.hard .yr-day::before { background: var(--signal); }
-.yr-line.dragging { opacity: .35; }
-button.yr-more { border: 0; background: none; padding: 2px 0; cursor: pointer; }
 button.yr-more:hover { color: var(--accent); }
 @media (max-width: 720px) {
   .mo-week { grid-template-columns: minmax(0, 1fr); gap: 8px; }

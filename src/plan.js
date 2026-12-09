@@ -17,7 +17,7 @@ import { children, getEntry, isTrashed } from './db.js';
 import { media, isTouch } from './device.js';
 import { make } from './dom.js';
 import { Now } from './now.js';
-import { drawYear } from './year.js';
+import { drawYear, setYearFace } from './year.js';
 import { drawMonth, monthStep } from './month.js';
 import { isLight, lineName } from './firstlight.js';
 import { isTraining } from './training.js';
@@ -143,7 +143,7 @@ export class Plan {
     // Ctrl + Z on Week and Month (out of text): the last change made here goes back.
     document.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || !this.lastUndo) return;
-      if (!this.pageShown || !['week', 'ahead'].includes(this.tab)) return;
+      if (!this.pageShown || !['week', 'ahead', 'year'].includes(this.tab)) return;
       const a = document.activeElement;
       if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
       if (document.querySelector('.pop-menu, .ask-backdrop')) return;
@@ -227,7 +227,7 @@ export class Plan {
     }
     if (!this.dayShown && !this.pageShown && !this.stepsShown) return;
     const turn = (this.turn = (this.turn || 0) + 1);
-    const [items, settings, areaList] = await Promise.all([loadTasks(undefined, { withAway: this.stepsShown && !this.dayShown && !this.pageShown }), planSettings(), this.pageShown && ['week', 'ahead'].includes(this.tab) ? areas() : null]);
+    const [items, settings, areaList] = await Promise.all([loadTasks(undefined, { withAway: this.stepsShown && !this.dayShown && !this.pageShown }), planSettings(), this.pageShown && ['week', 'ahead', 'year'].includes(this.tab) ? areas() : null]);
     if (turn !== this.turn) return;
     // Lines that come by themselves each day (Training, Part 6): once made, look again.
     if (this.hooks.daily && !this.dailying) {
@@ -244,7 +244,7 @@ export class Plan {
     this.parts = settings.parts;
     if (areaList) this.areaList = areaList;
     // The steps shelf under Week and Month reads its areas and outlines.
-    if (this.pageShown && ['week', 'ahead'].includes(this.tab)) {
+    if (this.pageShown && ['week', 'ahead', 'year'].includes(this.tab)) {
       this.stepShelf ||= new StepShelf(this);
       await this.stepShelf.load();
       if (turn !== this.turn) return;
@@ -267,6 +267,12 @@ export class Plan {
       else if (this.tab === 'year') drawYear(this);
       else if (this.tab === 'calday') this.drawCalDay();
       else this.drawWeek();
+    }
+    // A day asked for from elsewhere (a day pill, a day on the Year) flashes once it's drawn.
+    const f = this.flashNext;
+    if (f && this.pageShown && ['week', 'ahead'].includes(this.tab) && this.sheet.querySelector(`.pw-day[data-day="${f.day}"], .pm-cell[data-day="${f.day}"]:not(.other)`)) {
+      this.flashNext = null;
+      requestAnimationFrame(() => this.jumpTo(f.day, f.id));
     }
     this.zpick?.paint();
     this.shelf?.draw();
@@ -1759,9 +1765,14 @@ export class Plan {
     if (act === 'week-now') return this.hooks.go({ view: 'plan', tab: 'week' });
     if (act === 'month-prev' || act === 'month-next') { const m = monthStep(this.week || this.today, act === 'month-prev' ? -1 : 1); return this.hooks.go({ view: 'plan', tab: 'ahead', ...(m === this.today.slice(0, 7) ? {} : { week: `${m}-01` }) }); }
     if (act === 'month-now') return this.hooks.go({ view: 'plan', tab: 'ahead' });
+    // Year (Dec 2026): the calendar year, its faces, a day into its week.
+    if (act === 'year-prev' || act === 'year-next') { const y = Number(String(this.week || this.today).slice(0, 4)) + (act === 'year-prev' ? -1 : 1); return this.hooks.go({ view: 'plan', tab: 'year', ...(String(y) === this.today.slice(0, 4) ? {} : { week: `${y}-01-01` }) }); }
+    if (act === 'year-now') return this.hooks.go({ view: 'plan', tab: 'year' });
+    if (act === 'yr-face') { setYearFace(el.dataset.face); return this.redraw(); }
+    if (act === 'yr-day') return this.jumpTo(el.dataset.day);
     if (act === 'one-column') { try { localStorage.setItem('planOneCol', this.oneColumn() ? '0' : '1'); } catch { /* no storage */ } return this.redraw(); }
     // Everything zooms (Part 4): the month's name opens Month, the week's number that Week.
-    if (act === 'to-month') { const m = el.dataset.month; return zoomTo({ place: { view: 'plan', tab: 'ahead', ...(m === this.today.slice(0, 7) ? {} : { week: `${m}-01` }) }, way: 'out' }); }
+    if (act === 'to-month') { const m = el.dataset.month; return zoomTo({ place: { view: 'plan', tab: 'ahead', ...(m === this.today.slice(0, 7) ? {} : { week: `${m}-01` }) }, way: this.tab === 'year' ? 'in' : 'out' }); }
     if (act === 'to-week') { const w = weekOf(el.dataset.week)[0]; return zoomTo({ place: { view: 'plan', tab: 'week', ...(w === weekOf(this.today)[0] ? {} : { week: w }) }, way: this.tab === 'week' ? 'prev' : 'in' }); }
     if (act === 'open-day') return this.intoDay(el.closest('[data-day]').dataset.day);
     if (act === 'day-prev') return this.dayStep(-1);
@@ -2112,7 +2123,7 @@ export class Plan {
     // ("week:<monday>") or Year ("month:<yyyy-mm>"): loose in that week or month.
     const [kind, at] = String(input.dataset.add).split(':');
     const loose = input.dataset.add === 'tray' ? { kind: 'week', start: weekOf(this.week || this.today)[0] }
-      : kind === 'week' ? { kind: 'week', start: at } : kind === 'month' ? { kind: 'month', start: `${at}-01` } : null;
+      : kind === 'week' ? { kind: 'week', start: at } : kind === 'month' ? { kind: 'month', start: `${at}-01` } : kind === 'year' ? { kind: 'later', start: null } : null;
     const day = steps || loose ? null : input.dataset.add;
     input.value = '';
     addTask({ text: title, day, est, repeat, span: loose, order: this.lastOrder(day), home: steps ? stepsHome(this.world) : null }).then(async (rows) => {

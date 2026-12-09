@@ -1,128 +1,221 @@
-// Year: the zoom's furthest stop on the time side (Nov 2026, Part 1). Twelve
-// months from this one, each with how many lines are planned in it and its
-// lines (the dated ones first), then "Sometime this year" (a task's span
-// 'later'), with Not planned beside it. No new data: the same tasks Plan and
-// Calendar show, seen from further away. A month opens its first week; a line
-// opens where it is written.
+// Year (Dec 2026, replacing "twelve months from now"): the calendar year,
+// January to December, in the planner's style, like a paper year calendar on
+// the wall. Days are big and fill the screen. Three faces, a switch kept on
+// this device: Twelve months (mini month grids, 6 a row on a wide screen, 4 on
+// a middling one, 2 on a phone), Month rows (12 rows of 31 days) and Week rows
+// (a row a week, each day's first line in words).
+// A day shows its date and a dot a line in its area's colour (up to six);
+// hover names the first lines. A step from the shelf drops onto a day (that
+// day) or onto a month's name or box (sometime that month). A click on a day
+// opens its week with the day flashing; a month's name opens Month; a week's
+// number opens Week. "Sometime this year" waits in a slim row under it.
+// On a phone, a step lifted from the shelf turns the year into twelve month
+// strips to drop it on.
+// No new data: day, span month and span later, as Plan writes them.
 import { make } from './dom.js';
-import { addDays, dateOf, isoOf, isRepeat, spanOf, weekOf } from './tasks.js';
-import { media } from './device.js';
+import { addDays, dateOf, isoOf, isRepeat, spanOf, weekOf, weekNumber } from './tasks.js';
 
-const hover = media('mouse');
-
-const long = (iso, opts) => dateOf(iso).toLocaleDateString('en-US', opts);
 const ym = (iso) => String(iso || '').slice(0, 7);
+const long = (iso, o) => dateOf(iso).toLocaleDateString('en-US', o);
 const clip = (t, n = 60) => { const s = String(t || 'Untitled').replace(/\s+/g, ' ').trim() || 'Untitled'; return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+const pad = (n) => String(n).padStart(2, '0');
+export const FACES = [['months', 'Twelve months'], ['rows', 'Month rows'], ['weeks', 'Week rows']];
 
-// The twelve months from today's, as { ym, first, label, n, days: [lines on a day], loose: [sometime that month], weeks: n }.
-export function yearModel(items, today = isoOf()) {
-  const start = dateOf(`${ym(today)}-01`);
-  const months = [];
-  for (let m = 0; m < 12; m++) {
-    const d = new Date(start.getFullYear(), start.getMonth() + m, 1);
-    const first = isoOf(d);
-    months.push({ ym: ym(first), first, label: long(first, { month: 'long' }), year: d.getFullYear(), n: 0, loose: [], days: [], weeks: 0 });
-  }
-  const byYm = new Map(months.map((m) => [m.ym, m]));
+export function yearFace() {
+  try { const f = localStorage.getItem('yearFace'); return FACES.some(([k]) => k === f) ? f : 'months'; } catch { return 'months'; }
+}
+export function setYearFace(f) { try { localStorage.setItem('yearFace', f); } catch { /* no storage */ } }
+
+// The year a place shows (plan.week holds a date in it; none: this year).
+export const yearOf = (plan) => Number(String(plan.week || plan.today).slice(0, 4));
+
+// What the year holds. → { days: Map(iso → [items]), months: Map(ym → [loose items]), later: [items] }
+export function yearModel(items, y, today = isoOf()) {
+  const days = new Map();
+  const months = new Map();
   const later = [];
-  let loose = 0;
+  const ys = String(y);
   for (const i of items) {
-    if (!i.mine || i.row.fields?.done || i.ghost) continue;
+    if (!i.mine || i.ghost || i.occ || i.task.habit) continue;
     const t = i.task;
-    if (isRepeat(t) || t.habit) continue;
-    const sp = spanOf(t);
+    const done = !!i.row.fields?.done;
     if (t.day) {
-      // A day gone by counts in this month: it's still to do.
-      const m = byYm.get(t.day < today ? ym(today) : ym(t.day));
-      if (!m) continue;
-      m.n += 1;
-      m.days.push(i);
-    } else if (sp && sp.kind === 'month') {
-      // Sometime in a month: written out in its month (Part 3).
-      const m = byYm.get(ym(!sp.start || sp.start < today ? today : sp.start));
-      if (m) m.loose.push(i);
-    } else if (sp && sp.kind === 'week') {
-      const m = byYm.get(ym(!sp.start || sp.start < today ? today : addDays(sp.start, 3)));
-      if (m) { m.n += 1; m.weeks += 1; }
-    } else if (sp?.kind === 'later') later.push(i);
-    else loose += 1;
+      if (t.day.slice(0, 4) !== ys) continue;
+      if (!days.has(t.day)) days.set(t.day, []);
+      days.get(t.day).push(i);
+      continue;
+    }
+    if (done || isRepeat(t)) continue;
+    const sp = spanOf(t);
+    if (sp?.kind === 'month') {
+      // A month gone by rolls on to this one.
+      let m = ym(sp.start || today);
+      if (m < ym(today)) m = ym(today);
+      if (m.slice(0, 4) !== ys) continue;
+      if (!months.has(m)) months.set(m, []);
+      months.get(m).push(i);
+    } else if (sp?.kind === 'later' && ys === today.slice(0, 4)) later.push(i);
   }
-  for (const m of months) {
-    m.days.sort((a, b) => (a.task.day < b.task.day ? -1 : a.task.day > b.task.day ? 1 : (a.task.order || 0) - (b.task.order || 0)));
-  }
-  return { months, later, loose };
+  const order = (a, b) => (!!a.row.fields?.done - !!b.row.fields?.done) || (a.task.order || 0) - (b.task.order || 0);
+  for (const l of days.values()) l.sort(order);
+  return { days, months, later };
 }
 
-// plan: the Plan (plan.js) whose sheet this draws into.
+// plan: the Plan whose sheet this draws into.
 export function drawYear(plan) {
   const today = plan.today;
-  const { months, later } = yearModel(plan.items, today);
-  const sheet = plan.sheet;
-  const head = make('header', 'pl-top');
-  const left = make('div');
-  const last = months[11];
-  left.append(make('div', 'pl-eyebrow', `${months[0].label} ${months[0].year} to ${last.label} ${last.year}`), make('h1', '', 'Year'));
-  head.append(left);
+  const y = yearOf(plan);
+  const thisYear = y === Number(today.slice(0, 4));
+  const { days, months, later } = yearModel(plan.items || [], y, today);
+  const face = yearFace();
+  const held = plan.held?.(plan.sheet);
+  const one = plan.oneColumn();
 
-  const grid = make('div', 'yr-months');
-  for (const m of months) {
-    const box = make('section', `yr-month${m.ym === ym(today) ? ' yr-now' : ''}`);
-    box.dataset.month = m.ym;
-    box.dataset.drop = `month:${m.ym}`;
-    const name = make('button', 'yr-name', m.year !== months[0].year && m.ym.endsWith('-01') ? `${m.label} ${m.year}` : m.label);
-    name.type = 'button';
-    name.title = `Into ${m.label}`;
-    name.addEventListener('click', () => {
-      // Month is a calendar grid (Dec 2026): its place is the month's 1st.
-      plan.hooks.go({ view: 'plan', tab: 'ahead', ...(m.ym === ym(today) ? {} : { week: `${m.ym}-01` }) });
-    });
-    box.append(name);
-    // Every line in the month, each one to drag (or hold on a phone) to
-    // another month, to Sometime this year or to Not planned: the ones on a
-    // day with their date, then the ones for sometime that month. Past six,
-    // the rest wait behind “N more”.
-    const rows = [...m.days.map((i) => lineButton(plan, i, 'yr-line in', i.task.day < today ? today : i.task.day)), ...m.loose.map((i) => lineButton(plan, i, 'yr-line in'))];
-    const open = plan.yrOpen?.has(m.ym);
-    for (const r of open ? rows : rows.slice(0, 6)) box.append(r);
-    if (rows.length > 6) {
-      const more = make('button', 'yr-more', open ? 'Fewer' : `${rows.length - 6} more`);
-      more.type = 'button';
-      more.addEventListener('click', () => { plan.yrOpen = plan.yrOpen || new Set(); if (open) plan.yrOpen.delete(m.ym); else plan.yrOpen.add(m.ym); drawYear(plan); });
-      box.append(more);
+  const head = plan.planTop({ title: String(y), month: thisYear ? today.slice(0, 7) : `${y}-01`, thisWeek: thisYear, prev: 'year-prev', next: 'year-next', now: 'year-now', nowLabel: 'This year' });
+  const title = head.querySelector('.pw-month');
+  if (title) { title.removeAttribute('data-act'); title.removeAttribute('title'); title.classList.add('yr-title'); }
+  head.querySelector('[data-act="year-prev"]')?.setAttribute('aria-label', 'The year before');
+  head.querySelector('[data-act="year-next"]')?.setAttribute('aria-label', 'The year after');
+  // The three faces, a small switch in the bar.
+  const seg = make('div', 'yr-faces');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'How the year looks');
+  for (const [k, label] of FACES) {
+    const b = make('button', 'yr-face', label);
+    b.type = 'button';
+    b.dataset.act = 'yr-face';
+    b.dataset.face = k;
+    b.setAttribute('aria-pressed', String(k === face));
+    seg.append(b);
+  }
+  const bar = make('div', 'yr-bar');
+  bar.append(seg);
+  head.querySelector('.pw-titles')?.append(bar);
+
+  // A day's cell. rs/re: where its row starts and ends (for the blocks, Part 2).
+  const cell = (iso) => {
+    const l = days.get(iso) || [];
+    const d = dateOf(iso);
+    const we = d.getDay() === 0 || d.getDay() === 6;
+    const c = make('div', `yd${we ? ' we' : ''}${iso === today ? ' today' : ''}${iso < today ? ' past' : ''}`);
+    c.dataset.day = iso;
+    c.dataset.drop = `day:${iso}`;
+    c.dataset.act = 'yr-day';
+    c.tabIndex = -1;
+    const open = l.filter((i) => !i.row.fields?.done);
+    c.title = `${long(iso, { weekday: 'short', month: 'short', day: 'numeric' })}${l.length ? ` · ${open.length ? `${open.length} to do` : 'all done'}: ${l.slice(0, 4).map((i) => clip(i.row.text, 40)).join(', ')}${l.length > 4 ? '…' : ''}` : ''}`;
+    if (face === 'weeks') {
+      c.append(make('span', 'yd-n', d.getDate() === 1 ? long(iso, { month: 'short', day: 'numeric' }) : String(d.getDate())));
+      if (l[0]) {
+        const w = make('span', `yd-w${l[0].row.fields?.done ? ' done' : ''}`, clip(l[0].row.text, 40));
+        const ac = plan.areaColour?.(l[0]);
+        if (ac) w.style.setProperty('--ac', ac);
+        c.append(w);
+      }
+      if (l.length > 1) c.append(make('span', 'yd-more', `+${l.length - 1} more`));
+    } else {
+      c.append(make('span', 'yd-n', String(d.getDate())));
+      if (l.length) {
+        const pips = make('span', 'yd-pips');
+        for (const i of l.slice(0, 6)) {
+          const p = make('b', i.row.fields?.done ? 'done' : '');
+          const ac = plan.areaColour?.(i);
+          if (ac) p.style.setProperty('--pc', ac);
+          pips.append(p);
+        }
+        c.append(pips);
+      }
     }
-    if (m.weeks) box.append(make('span', 'yr-n', `${m.weeks} for some day in a week`));
-    // "+ Add" in every month: a line for sometime that month.
-    const add = plan.addRow(`month:${m.ym}`, `Add for ${m.label}`);
-    add.classList.add('yr-add');
-    add.querySelector('input').setAttribute('aria-label', `Add for ${m.label} ${m.year}`);
-    box.append(add);
-    grid.append(box);
+    return c;
+  };
+  const blank = () => make('div', 'yd blank');
+  const monthName = (m, cls, short = false) => {
+    const b = make('button', cls, long(`${m}-15`, { month: short ? 'short' : 'long' }));
+    b.type = 'button';
+    b.dataset.act = 'to-month';
+    b.dataset.month = m;
+    b.title = `Open ${long(`${m}-15`, { month: 'long', year: 'numeric' })}`;
+    return b;
+  };
+  const looseWord = (m) => { const n = (months.get(m) || []).length; return n ? `${n} sometime` : ''; };
+
+  let body;
+  if (face === 'rows') {
+    body = make('div', 'yr-rows');
+    for (let mi = 1; mi <= 12; mi++) {
+      const m = `${y}-${pad(mi)}`;
+      const name = monthName(m, 'yr-ml', true);
+      name.dataset.drop = `month:${m}`;
+      if (looseWord(m)) name.append(make('small', '', looseWord(m)));
+      body.append(name);
+      const last = new Date(y, mi, 0).getDate();
+      for (let dd = 1; dd <= 31; dd++) body.append(dd <= last ? cell(`${m}-${pad(dd)}`) : blank());
+    }
+  } else if (face === 'weeks') {
+    body = make('div', 'yr-weeks');
+    body.append(make('span', ''));
+    for (const d of weekOf(`${y}-01-01`)) body.append(make('span', 'yr-dn', long(d, { weekday: 'short' })));
+    for (let w = weekOf(`${y}-01-01`)[0]; w <= `${y}-12-31`; w = addDays(w, 7)) {
+      const ds = weekOf(w);
+      const lab = make('div', 'yr-wl');
+      const first = ds.find((d) => d.endsWith('-01') && d.slice(0, 4) === String(y));
+      if (first || w === weekOf(`${y}-01-01`)[0]) lab.append(monthName(ym(first || `${y}-01-01`), 'yr-wm', true));
+      const no = make('button', 'yr-wk', `W${weekNumber(w)}`);
+      no.type = 'button';
+      no.dataset.act = 'to-week';
+      no.dataset.week = w;
+      no.title = 'Open this week';
+      lab.append(no);
+      body.append(lab);
+      for (const d of ds) body.append(d.slice(0, 4) === String(y) ? cell(d) : blank());
+    }
+  } else {
+    body = make('div', 'yr-wall');
+    const names = weekOf(`${y}-01-01`).map((d) => long(d, { weekday: 'narrow' }));
+    for (let mi = 1; mi <= 12; mi++) {
+      const m = `${y}-${pad(mi)}`;
+      const box = make('section', `yr-mm${m === ym(today) ? ' yr-cur' : ''}`);
+      box.dataset.month = m;
+      box.dataset.drop = `month:${m}`;
+      const h = make('h2', 'yr-mh');
+      h.append(monthName(m, 'yr-name'));
+      h.append(make('span', 'yr-cnt', looseWord(m)));
+      const g = make('div', 'yr-g');
+      for (const n of names) g.append(make('span', 'yr-dn', n));
+      const end = weekOf(`${m}-${pad(new Date(y, mi, 0).getDate())}`)[6];
+      for (let d = weekOf(`${m}-01`)[0]; d <= end; d = addDays(d, 1)) g.append(ym(d) === m ? cell(d) : blank());
+      box.append(h, g);
+      body.append(box);
+    }
+  }
+  body.classList.add('yr-body');
+
+  // Sometime this year: a slim row under it, a place to drop too.
+  const some = make('section', 'pm-any yr-later');
+  some.dataset.drop = 'year';
+  some.append(make('h2', 'pl-label', thisYear ? 'Sometime this year' : `Sometime in ${y}`));
+  const chips = make('div', 'pw-list pw-chips');
+  chips.dataset.day = '';
+  for (const i of later) chips.append(plan.chip(i));
+  if (thisYear) chips.append(plan.addRow('year', 'Add'));
+  some.append(chips);
+
+  // While a step comes up from the shelf on a phone: twelve big month strips.
+  const strips = make('div', 'yr-strips');
+  for (let mi = 1; mi <= 12; mi++) {
+    const m = `${y}-${pad(mi)}`;
+    if (thisYear && m < ym(today)) continue;
+    const s = make('div', 'yr-strip');
+    s.dataset.drop = `month:${m}`;
+    s.append(make('b', '', long(`${m}-15`, { month: 'long', year: 'numeric' })), make('span', '', ' · sometime this month'));
+    strips.append(s);
   }
 
-  const some = make('section', 'yr-later');
-  some.append(make('div', 'pl-eyebrow', 'Sometime this year'));
-  if (!later.length) some.append(make('p', 'hint', 'Nothing yet. Alt + W on a line, then Later, puts it here.'));
-  some.dataset.drop = 'year';
-  for (const i of later) some.append(lineButton(plan, i, 'yr-line'));
-  // Not planned beside the year (under it on a phone), to drag from.
-  const main = make('div', 'pw-main');
-  main.append(grid, some);
-  const wrap = make('div', 'pw-wrap yr-wrap');
-  wrap.append(main, plan.weekShelf());
-  sheet.replaceChildren(head, wrap);
+  const top = make('div', 'pw-main yr-main');
+  top.append(body, some, strips);
+  const wrap = make('div', `pw-wrap pw-planner yr-planner yr-f-${face}${one ? ' one' : ''}`);
+  wrap.append(top, plan.shelfEl());
+  plan.sheet.replaceChildren(head, wrap);
+  plan.restore?.(plan.sheet, held);
   plan.just = null;
-}
-
-// A line on the Year: opens where it is; dragged, or picked (right-click) and moved.
-function lineButton(plan, i, cls, day = null) {
-  const b = make('button', `${cls}${i.task.mark ? ' mark' : ''}${i.task.mark === 'hard' ? ' hard' : ''}`);
-  if (day) b.append(make('span', 'yr-day', long(day, { month: 'short', day: 'numeric' })));
-  b.append(make('span', 'yr-text', clip(i.row.text)));
-  b.type = 'button';
-  b.dataset.task = i.row.id;
-  b.dataset.move = '1';
-  if (hover.matches) b.draggable = true;
-  b.title = 'Open it where it’s written';
-  b.addEventListener('click', () => plan.openLine(i));
-  return b;
 }

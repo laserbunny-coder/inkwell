@@ -251,15 +251,15 @@ try {
     assert.equal(t.day, null);
   });
 
-  await check('desktop: Year has an Add line in every month; it lands in that month', async () => {
+  await check('desktop: Year has an Add line under it; it lands sometime this year', async () => {
     await go(desk, { view: 'plan', tab: 'year' });
-    await desk.waitForSelector('.yr-month .yr-add input');
-    const feb = desk.locator('.yr-month[data-month="2027-02"] .yr-add input');
-    await feb.fill('Premiere the first season');
-    await feb.press('Enter');
-    await desk.waitForFunction(() => document.querySelector('.yr-month[data-month="2027-02"]')?.textContent.includes('Premiere the first season'));
+    await desk.waitForSelector('.yr-later input[data-add]');
+    const add = desk.locator('.yr-later input[data-add]');
+    await add.fill('Premiere the first season');
+    await add.press('Enter');
+    await desk.waitForFunction(() => document.querySelector('.yr-later')?.textContent.includes('Premiere the first season'));
     const t = (await all(desk)).find((r) => r.text === 'Premiere the first season').fields.task;
-    assert.deepEqual([t.span.kind, t.span.start], ['month', '2027-02-01']);
+    assert.equal(t.span.kind, 'later');
     await shot(desk, 'arrange-year');
   });
 
