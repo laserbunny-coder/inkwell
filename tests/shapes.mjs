@@ -79,7 +79,8 @@ const openNew = async (p) => {
   await go(p, { view: 'library' });
   await sleep(400);
   // The zoom's Library: each area's + starts a new project there.
-  await p.locator('#lib-zoom .zl-area .zl-add').first().click();
+  // The Library can still be sliding in (the zoom motion) on a slow machine: the shown one.
+  await p.locator('#lib-zoom .zl-area .zl-add').filter({ visible: true }).first().click();
   await p.waitForSelector('#lib-new', { state: 'visible' });
 };
 
