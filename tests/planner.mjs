@@ -332,10 +332,18 @@ try {
     await page.keyboard.press('Escape');
     await settle(page);
     assert.ok((await all(page)).some((r) => r.kind === 'area' && r.title === 'God'));
+    // Nate's steps are left out until "Show Nate's steps" is ticked.
     await srow(page, 'Acro HQ').locator('.sf-fold').click();
+    await settle(page);
+    assert.equal(await srow(page, 'Order new mats').count(), 0, 'Nate’s step hidden');
+    assert.match(await page.locator('.sf-them').innerText(), /Show Nate’s steps \(1\)/);
+    await page.locator('.sf-them input').check();
     await settle(page);
     assert.ok(await srow(page, 'Order new mats').evaluate((r) => r.classList.contains('theirs')));
     assert.ok(await srow(page, 'Order new mats').locator('.sf-ring').isDisabled());
+    await page.locator('.sf-them input').uncheck();
+    await settle(page);
+    assert.equal(await srow(page, 'Order new mats').count(), 0);
   });
 
   await check('Delete on its own: the line under the mouse, a picked line, the bar’s Delete; Ctrl + Z brings it back', async () => {

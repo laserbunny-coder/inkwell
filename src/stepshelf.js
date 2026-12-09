@@ -51,6 +51,10 @@ export const shelfZoom = () => read('ssZoom', ROOT) || ROOT;
 const setZoom = (id) => write('ssZoom', id || ROOT);
 export const hideOnDay = () => read('ssHide', false) === true;
 const setHide = (on) => write('ssHide', !!on);
+// Nate's steps (his on the Acro HQ board) are left out unless asked for (Dec 2026, Michael:
+// "I don't want tasks in here that I can't schedule or change").
+export const showTheirs = () => read('ssTheirs', false) === true;
+const setTheirs = (on) => write('ssTheirs', !!on);
 // Folded or open, by id: projects and areas start folded, groups open.
 const foldMap = () => read('ssFold', {});
 const setFold = (id, open) => { const m = foldMap(); m[id] = !!open; const keys = Object.keys(m); if (keys.length > 800) delete m[keys[0]]; write('ssFold', m); };
@@ -183,6 +187,7 @@ export class StepShelf {
     let on = 0;
     const walk = (list) => {
       for (const k of list) {
+        if (!showTheirs() && this.theirs(k)) continue;
         if (k.kind === 'line' && k.step && !isDone(k.row)) { open += 1; if (this.task(k)?.day) on += 1; }
         walk(k.kids);
       }
@@ -214,6 +219,18 @@ export class StepShelf {
     box2.checked = hideOnDay();
     box2.addEventListener('change', () => { setHide(box2.checked); this.calm(); this.plan.redraw(); });
     hide.append(box2, document.createTextNode(' Hide steps already on a day'));
+    // Only when there are some: a switch to show Nate's steps too.
+    const nTheirs = this.theirsCount();
+    let them = null;
+    if (nTheirs) {
+      them = make('label', 'sf-hide sf-them');
+      const box3 = make('input');
+      box3.type = 'checkbox';
+      box3.checked = showTheirs();
+      box3.addEventListener('change', () => { setTheirs(box3.checked); this.calm(); this.plan.redraw(); });
+      them.title = 'Steps that are Nate’s on the Acro HQ board: he schedules and ticks them';
+      them.append(box3, document.createTextNode(` Show Nate’s steps (${nTheirs})`));
+    }
     bar.append(crumbs, make('span', 'sf-sp'));
     const late = this.lateSteps();
     if (late.length) {
@@ -223,7 +240,7 @@ export class StepShelf {
       lb.title = 'Steps put on a day that has passed and never done: move them, take them off, or delete them';
       bar.append(lb);
     }
-    bar.append(hide);
+    bar.append(...(them ? [them] : []), hide);
     const cols = make('div', 'sf-cols');
     for (const c of this.columns()) cols.append(this.column(c));
     if (this.zoom === ROOT) {
@@ -299,6 +316,7 @@ export class StepShelf {
   }
 
   hidden(n) {
+    if (!showTheirs() && this.theirs(n)) return true;
     if (!hideOnDay() || n.kind !== 'line' || !n.step || n.kids.length) return false;
     const t = this.task(n);
     return !!(t?.day || spanOf(t));
@@ -887,6 +905,15 @@ export class StepShelf {
     if (!n || n.kind !== 'line' || this.theirs(n)) return false;
     this.remove(n);
     return true;
+  }
+
+  // Open steps of Nate's in what the shelf shows now.
+  theirsCount() {
+    let n = 0;
+    const walk = (list) => { for (const k of list) { if (k.kind === 'line' && !isDone(k.row) && this.theirs(k)) n += 1; else walk(k.kids); } };
+    const z = this.node(this.zoom) || this.root;
+    if (z) walk(z.kids);
+    return n;
   }
 
   // Open steps (in what the shelf shows now) on a day before today.
