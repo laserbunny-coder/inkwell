@@ -365,3 +365,29 @@ export const StepsRules = Extension.create({
 
 // Redraw the circles, chips and counts (a setting changed, or a task did).
 export const redrawSteps = (editor) => editor.view.dispatch(editor.state.tr.setMeta(stepsKey, { redraw: true }).setMeta('addToHistory', false));
+
+// ---------- Not planned, by project and group (Part 2) ----------
+
+// Shelf groups folded open on this device ("g:<project>|<group>").
+export const shelfOpen = () => new Set(read('shelfGroupsOpen', []));
+export function setShelfOpen(key, on) {
+  const s = shelfOpen();
+  if (on) s.add(key); else s.delete(key);
+  write('shelfGroupsOpen', [...s].slice(-300));
+}
+// items (plan items) → projects first (by name), each with its loose steps and
+// its groups (the top line they're under), then the ones in no project.
+export function byProjectGroup(items) {
+  const out = new Map();
+  for (const i of items) {
+    const k = i.world?.id || '';
+    if (!out.has(k)) out.set(k, { key: k, title: i.world ? i.world.title || 'Untitled' : 'Not in a project', loose: [], groups: new Map() });
+    const p = out.get(k);
+    const g = i.world ? i.trail?.[0] || '' : '';
+    if (!g) p.loose.push(i);
+    else { if (!p.groups.has(g)) p.groups.set(g, []); p.groups.get(g).push(i); }
+  }
+  return [...out.values()]
+    .sort((a, b) => (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.title.localeCompare(b.title))
+    .map((p) => ({ ...p, groups: [...p.groups].map(([name, list]) => ({ name, key: `g:${p.key}|${name}`, items: list })) }));
+}

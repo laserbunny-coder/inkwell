@@ -58,14 +58,14 @@ const seed = (rows) => new Promise((res, rej) => {
 });
 
 const browser = withoutSync(await chromium.launch());
-async function open(viewport, extra = {}) {
+async function open(viewport, extra = {}, rows = SEED) {
   const ctx = await browser.newContext({ colorScheme: 'dark', timezoneId: 'America/Los_Angeles', viewport, ...extra });
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   await page.goto(URL);
   await page.waitForFunction(() => document.documentElement.dataset.started === '1');
-  await page.evaluate(seed, SEED);
+  await page.evaluate(seed, rows);
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.started === '1');
   return page;
@@ -296,6 +296,51 @@ try {
     await phone.keyboard.type('Booking');
     await shot(phone, 'phone-steps-page');
     assert.deepEqual(phone.errors, []);
+  });
+
+  // ---------- Part 2: the group shows wherever a step goes ----------
+  const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+  const SEED2 = SEED.map((r) => (r.id === 's_family' || r.id === 's_sheet' ? { ...r, fields: { ...r.fields, task: { ...r.fields.task, day: TODAY } } } : r));
+  const p2 = await open({ width: 1280, height: 900 }, {}, SEED2);
+
+  await check('Part 2: Next step follows the outline and shows its group', async () => {
+    await home(p2);
+    await p2.waitForSelector('#wh-next-step .wt-trail');
+    const t = await p2.locator('#wh-next-step').innerText();
+    assert.match(t, /Work out the family and the bakery/);
+    assert.equal(await p2.locator('#wh-next-step .wt-trail').innerText(), 'Story');
+    await shot(p2, 'next-step-trail');
+  });
+
+  await check('Part 2: Today rows say the group after the project', async () => {
+    await go(p2, { view: 'plan', tab: 'day' });
+    await p2.waitForSelector('.pl-task[data-task="s_family"] .pl-place', { state: 'attached' });
+    assert.equal(await p2.locator('.pl-task[data-task="s_family"] .pl-place').first().textContent(), 'The Ninja Bunch › Story');
+    assert.equal(await p2.locator('.pl-task[data-task="s_sheet"] .pl-place').first().textContent(), 'The Ninja Bunch › Anime test 1');
+    await shot(p2, 'today-crumbs');
+  });
+
+  await check('Part 2: Week’s Not planned lists by project, groups folded with counts', async () => {
+    await go(p2, { view: 'plan', tab: 'week' });
+    await p2.waitForSelector('.pw-np .pw-np-fold');
+    const np = p2.locator('.pw-np');
+    assert.ok((await np.locator('.pw-np-g').allInnerTexts()).includes('The Ninja Bunch'));
+    const fold = np.locator('.pw-np-fold', { hasText: 'Anime test 1' });
+    assert.equal(await fold.locator('.pw-np-n').innerText(), '1');
+    assert.ok(!(await np.locator('.pw-t').allInnerTexts()).some((x) => /bakery background/.test(x)), 'folded at first');
+    assert.ok((await np.locator('.pw-t').allInnerTexts()).some((x) => /Call the composer/.test(x)), 'loose steps show');
+    await fold.click();
+    await p2.waitForFunction(() => [...document.querySelectorAll('.pw-np .in-group')].some((x) => /bakery background/.test(x.textContent)));
+    await shot(p2, 'week-not-planned-groups');
+  });
+
+  await check('Part 2: the Not planned shelf groups the same way', async () => {
+    await p2.evaluate(() => window.__plan.shelf.toggle());
+    await p2.waitForSelector('.zm-shelf:not([hidden]) .zm-shelf-g');
+    assert.ok((await p2.locator('.zm-shelf-g').allInnerTexts()).includes('The Ninja Bunch'));
+    const f = p2.locator('.zm-shelf-fold', { hasText: 'Anime test 1' });
+    assert.equal(await f.locator('.zm-shelf-n').innerText(), '1');
+    assert.deepEqual(p2.errors, []);
   });
 } finally {
   await browser.close();

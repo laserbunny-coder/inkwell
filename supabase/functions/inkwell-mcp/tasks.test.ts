@@ -344,4 +344,17 @@ const tt = await call("suggest_tidy", { suggestions: [{ type: "tie", a: tf.id, b
 assert.match(tt.added[0], /Tie “Board Reel 2” to “Reel 2: Breakfast”/);
 assert.match((await call("suggest_tidy", { suggestions: [{ type: "tie", a: "pg-kenji", b: "pr-reel2", why: "x" }] })).error, /open task/);
 
+// Grouped steps: list_tasks gives a step's group trail; add_task files a step under a heading.
+rows.push(
+  e("li-grp", "line", "steps-wd-acro", { text: "Taxes", sort: 9000 }),
+  e("li-grp2", "line", "li-grp", { text: "Receipts", sort: 1024 }),
+  e("li-gstep", "line", "li-grp2", { text: "Scan the receipts", sort: 1024, fields: task(null as any) }),
+);
+const gl = await call("list_tasks", { unscheduled: true });
+assert.equal(gl.unscheduled.find((x: any) => x.id === "li-gstep")?.group, "Taxes › Receipts", JSON.stringify(gl.unscheduled.map((x: any) => x.id)));
+const gu0 = await call("add_task", { text: "Top step", to: "wd-acro" });
+assert.ok(!("group" in ((await call("list_tasks", { unscheduled: true })).unscheduled.find((x: any) => x.id === gu0.id) ?? { group: 1 })), "a step at the top has no group");
+const gu = await call("add_task", { text: "File the return", to: "wd-acro", under: "li-grp" });
+assert.equal(get(gu.id).parent_id, "li-grp");
+
 console.log("inkwell-mcp tasks: all checks passed");

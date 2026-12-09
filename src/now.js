@@ -16,7 +16,7 @@
 
 import { popMenu } from './menu.js';
 import { getEntry } from './db.js';
-import { loadTasks, dayPlan, weave, addDays, isoOf, setTask, tickTask, weekOf, PLAN_ID, savePlanSettings, TASKS_PAGE } from './tasks.js';
+import { groupWord, loadTasks, dayPlan, weave, addDays, isoOf, setTask, tickTask, weekOf, PLAN_ID, savePlanSettings, TASKS_PAGE } from './tasks.js';
 import { clockWord } from './calendar.js';
 import { media } from './device.js';
 import { make } from './dom.js';
@@ -66,6 +66,8 @@ export function whereOf(i) {
   if (link) return { label: w || link.title || 'Untitled', id: link.id };
   const r = i.root;
   if (!r || r.kind === 'day' || r.id === TASKS_PAGE) return null;
+  // A step on its project's Steps page: the project, then its group (Dec 2026).
+  if (i.world && r.id === `steps-${i.world.id}`) return { label: [w, groupWord(i)].filter(Boolean).join(' › '), id: i.row.id, own: true };
   const name = r.title || 'Untitled';
   return { label: w && w !== name ? `${w} · ${name}` : name, id: i.row.id, own: true };
 }

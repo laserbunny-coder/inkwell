@@ -14,7 +14,8 @@ import { arrangeable, movableRow, refocus } from '../listkit.js';
 import { gatherItems } from '../stages.js';
 import { dayWord, stepsPage, tickTask } from '../tasks.js';
 import { descendants } from '../outline.js';
-import { stepTree, stepCounts, countWord, placeOpen, setPlaceOpen } from '../steps.js';
+import { stepTree, stepCounts, countWord, placeOpen, setPlaceOpen, trailWord } from '../steps.js';
+import { nextStep } from '../desk.js';
 import { newPage as pagesNew, isFinished, areas, bookType, hasManuscript, kindName, areaColor, newArea, pagesIn, loosePages, bookOf, stats, dailyMentions, ago, worlds, worldOf, piecesIn, worldTree, worldStats, usedLabels, SHAPES, shapeOf, nextLevel, newShaped, editedAt, defaultLabel, stageOf, nextLabel, setForNew, typeForSet, stageSetOf, stagesOf, isReady, isOut, toolsOf } from '../library.js';
 import { make } from '../dom.js';
 import { doubleTaps } from '../doubletap.js';
@@ -654,7 +655,7 @@ async function renderWorld() {
   // Steps: the project's own tasks, wherever in it they're written. Drawn
   // into the Steps zoom; the top block shows the next one.
   await plan?.showSteps(w);
-  drawNextStep(w);
+  await drawNextStep(w);
 
   // The next date: the soonest shoot day (besides the project's dated steps).
   const dates = [];
@@ -693,14 +694,19 @@ async function renderWorld() {
 
 // The top block's Next step: the first open step, as the Steps zoom lists
 // them, with a circle to tick it and "all N ›" into the Steps zoom.
-function drawNextStep(w = null) {
+let outlineFirst = null;
+async function drawNextStep(w = null) {
+  const wid = w?.id || state.worldId;
+  if (wid) { const nx = await nextStep(wid); outlineFirst = nx ? { world: wid, id: nx.id } : null; }
   const row = $('#wh-next-row');
   const box = $('#wh-steps');
   const id = w?.id || state.worldId;
   if (!row || !id) return;
   const mine = (plan?.items || []).filter((i) => i.world?.id === id);
   const open = mine.filter((i) => !i.row.fields?.done);
-  const firstId = box?.querySelector('.pl-task:not(.done)[data-task]')?.dataset.task;
+  // Outline order (Dec 2026): the first open step on the Steps page, as
+  // written; with none there, the first of the steps written elsewhere.
+  const firstId = outlineFirst?.world === id && open.some((i) => i.row.id === outlineFirst.id) ? outlineFirst.id : box?.querySelector('.pl-task:not(.done)[data-task]')?.dataset.task;
   const first = open.find((i) => i.row.id === firstId) || open[0];
   row.hidden = false;
   const v = $('#wh-next-step');
@@ -710,11 +716,13 @@ function drawNextStep(w = null) {
     ring.type = 'button';
     ring.setAttribute('aria-label', `Done: ${first.row.text || 'this step'}`);
     ring.title = 'Done';
-    ring.addEventListener('click', async () => { ring.classList.add('on'); await plan.tick(first, true); drawNextStep(); });
+    ring.addEventListener('click', async () => { ring.classList.add('on'); await plan.tick(first, true); await drawNextStep(); });
     const t = make('button', 'wt-t', first.row.text || 'Untitled');
     t.type = 'button';
     t.title = 'Open where it’s written';
     t.addEventListener('click', () => openEntry(first.row.id));
+    // Its group, faintly under it ("Story › Anime test 1").
+    if (first.trail?.length) t.append(make('span', 'st-trail wt-trail', trailWord(first.trail.map((x) => ({ text: x })))));
     kids.push(ring, t);
   } else kids.push(make('span', 'wt-none', mine.length ? 'All done' : 'None yet'));
   const all = make('button', 'wt-all', open.length ? `all ${open.length} ›` : 'Add a step ›');

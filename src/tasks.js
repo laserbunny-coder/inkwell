@@ -365,6 +365,9 @@ export function whenWord(task, today = isoOf()) {
 // world (the project it's in, if any), mine }. Tasks inside something in the
 // Trash are left out.
 // withAway: also a finished project's open tasks (for its own Steps).
+// A task's group as a short crumb: the line right above it ("Story").
+export const groupWord = (i, n = 32) => { const g = i?.trail?.at(-1) || ''; return g.length > n ? `${g.slice(0, n - 1)}…` : g; };
+
 export async function loadTasks(today = isoOf(), { withAway = false } = {}) {
   const rows = (await tasked()).filter((r) => r.kind === 'line' && !r.fields?.mirror);
   const seen = new Map();
@@ -378,9 +381,12 @@ export async function loadTasks(today = isoOf(), { withAway = false } = {}) {
     let root = null;
     let world = null;
     let ok = true;
+    // Its group (Dec 2026): the lines it's written under on its page, top first.
+    const trail = [];
     let at = await get(row.parent_id);
     for (let i = 0; at && i < 60; i++) {
       if (at.deleted || isTrashed(at)) { ok = false; break; }
+      if (!root && at.kind === 'line') trail.unshift(at);
       if (!root && ['day', 'page', 'chapter', 'project'].includes(at.kind)) root = at;
       if (at.kind === 'world') { world = at; break; }
       at = await get(at.parent_id);
@@ -393,7 +399,7 @@ export async function loadTasks(today = isoOf(), { withAway = false } = {}) {
     const task = isRepeat(row.fields.task) ? { ...row.fields.task, day: dueDay(row.fields.task, today) } : row.fields.task;
     // Its notes: the lines written under it (blank ones don't count).
     const notes = (await children(row.id)).filter((c) => c.kind === 'line' && String(c.text || '').trim()).length;
-    out.push({ row, task, root, world, mine: !task.owner || task.owner === 'me', notes });
+    out.push({ row, task, root, world, mine: !task.owner || task.owner === 'me', notes, trail: trail.map((r) => String(r.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean) });
   }
   return out;
 }

@@ -8,7 +8,7 @@
 import { doubleTaps } from './doubletap.js';
 import { popMenu, askText } from './menu.js';
 import { trash, restore } from './trash.js';
-import { loadTasks, dayPlan, weekPlan, planSettings, savePlanSettings, setTask, unTask, tickTask, tookTask, startTimer, stopTimer, addTask, renameTask, arrange, arrangeCarried, weave, plainLine, timed, span, hours, isoOf, addDays, dateOf, weekOf, dayWord, TASKS_PAGE, stepsPage, stepsHome, moveTask, isStretch, stretchWord, isRepeat, repeatWord, readDays, parseAdd, history, occItem, setRepeat, skipTask, rollTicked, dow, setWhen, whenSnap, whenBack, rankAll, horizon, whenHeadings, whenOf, whenWord, spanOf, taskOf } from './tasks.js';
+import { groupWord, loadTasks, dayPlan, weekPlan, planSettings, savePlanSettings, setTask, unTask, tickTask, tookTask, startTimer, stopTimer, addTask, renameTask, arrange, arrangeCarried, weave, plainLine, timed, span, hours, isoOf, addDays, dateOf, weekOf, dayWord, TASKS_PAGE, stepsPage, stepsHome, moveTask, isStretch, stretchWord, isRepeat, repeatWord, readDays, parseAdd, history, occItem, setRepeat, skipTask, rollTicked, dow, setWhen, whenSnap, whenBack, rankAll, horizon, whenHeadings, whenOf, whenWord, spanOf, taskOf } from './tasks.js';
 import { pickWhen, currentChoice } from './when.js';
 import { areas } from './library.js';
 import { clockWord } from './calendar.js';
@@ -24,6 +24,7 @@ import { isTraining } from './training.js';
 import { PlanLines } from './planlines.js';
 import { zoomTo } from './nowpage.js';
 import { inPane } from './panes.js';
+import { byProjectGroup, shelfOpen, setShelfOpen } from './steps.js';
 import { Pick, Shelf, unplannedOf, timeOf, parseKey, moveTo, stopKey, rulerDrops } from './zoomtime.js';
 
 const ICON = {
@@ -1102,7 +1103,8 @@ export class Plan {
   // Where a task lives, said short. Nothing for the Tasks page, or for the
   // very day page the plan sits on.
   placeOf(i) {
-    if (i.world) return i.world.title || 'Untitled';
+    // A step in a group says so after its project: "The Ninja Bunch › Story".
+    if (i.world) return [i.world.title || 'Untitled', groupWord(i)].filter(Boolean).join(' › ');
     if (i.root.id === TASKS_PAGE) return '';
     if (i.root.kind === 'day') return i.root.title === (this.pageShown ? this.today : this.day) && (this.dayShown || this.tab === 'day') ? '' : long(i.root.title, { month: 'short', day: 'numeric' });
     return i.root.title || 'Untitled';
@@ -1490,16 +1492,22 @@ export class Plan {
     box.append(make('h2', 'pl-label', `Not planned${all.length ? ` · ${all.length}` : ''}`));
     const l = make('div', 'pw-list pw-np-list');
     l.dataset.day = 'none';
-    const groups = new Map();
-    for (const i of all) {
-      const k = i.world?.title || '';
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(i);
-    }
-    const keys = [...groups.keys()].sort((a, b) => (a ? 0 : 1) - (b ? 0 : 1) || a.localeCompare(b));
-    for (const k of keys) {
-      l.append(make('div', 'pw-np-g', k || 'Not in a project'));
-      for (const i of groups.get(k)) l.append(this.chip(i));
+    // By project, then its groups folded with how many are open (Dec 2026).
+    const open = shelfOpen();
+    for (const p of byProjectGroup(all)) {
+      l.append(make('div', 'pw-np-g', p.title));
+      for (const i of p.loose) l.append(this.chip(i));
+      for (const g of p.groups) {
+        const on = open.has(g.key);
+        const f = make('button', `pw-np-fold${on ? ' open' : ''}`);
+        f.type = 'button';
+        f.setAttribute('aria-expanded', String(on));
+        f.title = on ? 'Fold this group' : 'Show the steps in this group';
+        f.append(make('span', 'pw-np-tri', on ? '▾' : '▸'), make('span', 'pw-np-gn', g.name), make('span', 'pw-np-n', String(g.items.length)));
+        f.addEventListener('click', (e) => { e.stopPropagation(); setShelfOpen(g.key, !on); this.redraw(); });
+        l.append(f);
+        if (on) for (const i of g.items) { const c = this.chip(i); c.classList.add('in-group'); l.append(c); }
+      }
     }
     if (!all.length) l.append(make('p', 'pw-np-empty', 'Nothing is waiting here.'));
     box.append(l);

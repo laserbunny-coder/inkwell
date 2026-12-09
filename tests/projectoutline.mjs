@@ -142,7 +142,8 @@ try {
 
   await check('phone: the top block says where to carry on, the next step and what needs you', async () => {
     assert.match(await phone.locator('#wh-continue').innerText(), /Reel 2: Breakfast/);
-    assert.match(await phone.locator('#wh-next-step').innerText(), /Star the stills for shot 3[\s\S]*all 3 ›/);
+    // Next step follows the Steps page's outline (Dec 2026), not the earliest day.
+    assert.match(await phone.locator('#wh-next-step').innerText(), /Board Reel 2[\s\S]*all 3 ›/);
     assert.match(await phone.locator('#wh-calls').innerText(), /Needs you[\s\S]*Pick Kenji’s final character sheet[\s\S]*all 2 ›/i);
     assert.equal(await phone.locator('#wh-calls .dk-call:visible').count(), 1, 'only the first call until “all 2”');
   });
@@ -262,8 +263,8 @@ try {
     await sleep(300);
     await desk.locator('#wh-next-row .wt-tick').click();
     await sleep(800);
-    assert.equal((await get(desk, 'st_4')).fields.done, true);
-    assert.match(await desk.locator('#wh-next-step').innerText(), /Board Reel 2/);
+    assert.equal((await get(desk, 'st_1')).fields.done, true);
+    assert.match(await desk.locator('#wh-next-step').innerText(), /Write Kenji’s second verse/);
   });
 
   await check('desktop: Alt + G goes to anything in the project by name; Esc closes', async () => {
