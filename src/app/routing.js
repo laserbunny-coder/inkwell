@@ -94,6 +94,8 @@ function setBesideUntil(value) { return (besideUntil = value); }
 let goMotion = null;
 function setGoMotion(fn) { goMotion = fn; }
 async function go(place) {
+  // A project's Steps are its Steps page, written as an outline (Dec 2026).
+  if (place?.view === 'world' && place.part === 'steps' && place.id) place = { view: 'notebook', pageId: `steps-${place.id}` };
   if (goMotion && !root.dataset.zt && !inPane && besideUntil <= Date.now()) {
     const moving = goMotion(place);
     if (moving) return moving;
@@ -145,7 +147,7 @@ async function goStill(place) {
     const kept = ch?.kind === 'chapter' && (await draftHolding(ch));
     if (kept) place = { view: 'compare', id: kept.parent_id, a: { type: 'draft', id: kept.id }, b: { type: 'now' }, focus: ch.id };
   }
-  if (place.view === 'notebook' && place.pageId && !place.pageId.startsWith('day-') && gone(await getEntry(place.pageId))) place = { view: 'notebook', pageId: dayId(isoToday()) };
+  if (place.view === 'notebook' && place.pageId && !place.pageId.startsWith('day-') && !(place.pageId.startsWith('steps-') && !(await getEntry(place.pageId)) && !gone(await getEntry(place.pageId.slice(6)))) && gone(await getEntry(place.pageId))) place = { view: 'notebook', pageId: dayId(isoToday()) };
   if (place.view === 'notebook' && !place.pageId && notebook.page && !notebook.isDay && gone(await getEntry(notebook.page.id))) place = { view: 'notebook', pageId: dayId(isoToday()) };
   // Today's plan on its own, and the notes of the draft next door, only live
   // beside something: in the main window they'd be the day's page.
@@ -188,7 +190,8 @@ async function goStill(place) {
     if (!touch.matches) notebook.editor.commands.focus();
     const id = place.pageId;
     if (id && id !== notebook.page?.id) {
-      const fallback = id.startsWith('day-') ? entry('day', { id, title: id.slice(4) }) : null;
+      // A project's Steps page is only saved once something is written on it.
+      const fallback = id.startsWith('day-') ? entry('day', { id, title: id.slice(4) }) : id.startsWith('steps-') ? entry('page', { id, title: 'Steps', parent_id: id.slice(6), sort: 1e9 }) : null;
       await notebook.open(id, fallback, place.line);
     } else if (!notebook.page) await notebook.openDay();
     else {

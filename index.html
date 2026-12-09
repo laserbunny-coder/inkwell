@@ -322,9 +322,11 @@
         <label class="ghost-btn nb-date" aria-label="Go to a date"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><input type="date" id="nb-date"></label>
       </div>
       <button type="button" class="links-chip" id="nb-links" hidden></button>
+      <div id="nb-steps" class="nb-steps-bar" hidden></div>
       <nav id="nb-zoom" class="nb-zoom" aria-label="Zoomed in from" hidden></nav>
       <section class="plan" id="plan" aria-label="Plan" hidden></section>
       <article id="outline-editor" aria-label="Lines"></article>
+      <section id="nb-steps-else" class="st-else" aria-label="Steps written elsewhere in this project" hidden></section>
       <section class="backlinks" hidden>
         <div class="panel-label">Linked from</div>
         <ul id="backlinks-list" class="ref-list"></ul>
@@ -475,6 +477,8 @@
     <button type="button" data-do="indent" aria-label="Indent">⇥</button>
     <button type="button" data-do="up" aria-label="Move line up">↑</button>
     <button type="button" data-do="down" aria-label="Move line down">↓</button>
+    <button type="button" class="bar-steps" data-do="step" aria-label="Step or heading">○ / H</button>
+    <button type="button" class="bar-steps" data-do="group" aria-label="Group under a new heading">Group</button>
     <button type="button" data-do="fold" aria-label="Fold or unfold the lines under this one">Fold</button>
     <span class="bar-gap" aria-hidden="true"></span>
     <button type="button" data-do="tag" aria-label="Tag">#</button>

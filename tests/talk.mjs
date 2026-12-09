@@ -169,8 +169,9 @@ async function check(name, fn) {
 try {
   const page = await open({ width: 1440, height: 900 });
   const st = page.st;
-  await goMain(page, { view: 'world', id: 'wd_nb', part: 'steps' });
-  await page.waitForSelector('#wh-steps .pl-task');
+  // The project's home (its flat list of steps is still drawn there, out of sight, for Next step).
+  await goMain(page, { view: 'world', id: 'wd_nb' });
+  await page.waitForSelector('#wh-steps .pl-task', { state: 'attached' });
   let f;
 
   await check('Alt + T on a project opens Claude beside it, about that project', async () => {

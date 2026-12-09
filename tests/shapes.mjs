@@ -301,10 +301,11 @@ try {
     const w = live(await all(page)).find((r) => r.kind === 'world' && r.title === 'Camping trip 2027');
     assert.equal(w.area_id, 'area-personal');
     assert.equal(w.fields.life, true);
-    // Its steps are a zoom of the home ("Add a step ›" in the top block).
+    // Its steps are its Steps page ("Add a step ›" in the top block).
     await page.locator('#wh-next-row .wt-all').click();
-    await page.waitForFunction(() => history.state?.part === 'steps' && document.querySelector('#wh-back')?.hidden === false);
-    await page.waitForFunction(() => document.querySelector('#wh-steps input[data-add]')?.placeholder === 'Book the campsite for Friday night');
+    await page.waitForFunction(() => history.state?.pageId?.startsWith('steps-') && document.querySelector('.notebook.nb-steps'));
+    assert.equal(await page.locator('#wh-steps input[data-add]').getAttribute('placeholder'), 'Book the campsite for Friday night');
+    await page.goBack();
     await shot(page, 'life-camping');
   });
 

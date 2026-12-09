@@ -128,11 +128,11 @@ try {
   await home(phone);
 
   await check('phone: the home is one outline in idea-to-posted order, no strip, nothing sideways', async () => {
-    assert.deepEqual(await parts(phone), ['Ideas', 'Bible', 'Pieces', 'Make', 'Deliver', 'About']);
+    assert.deepEqual(await parts(phone), ['Steps', 'Ideas', 'Bible', 'Pieces', 'Make', 'Deliver', 'About']);
     assert.equal(await phone.locator('#page-tabs').isVisible(), false, 'no page strip in a project');
     const wide = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `the page scrolls sideways by ${wide}px`);
-    for (const name of ['Ideas', 'Bible', 'Pieces', 'Make', 'Deliver', 'About']) {
+    for (const name of ['Steps', 'Ideas', 'Bible', 'Pieces', 'Make', 'Deliver', 'About']) {
       const box = await phone.locator('#wh-outline .wo-name', { hasText: name }).first().boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= 412, `${name} is on screen`);
     }
@@ -211,7 +211,7 @@ try {
 
   await check('a life project’s home: the top block, Ideas and Notes', async () => {
     await home(phone, 'wd_camp');
-    assert.deepEqual(await parts(phone), ['Ideas', 'Notes', 'About']);
+    assert.deepEqual(await parts(phone), ['Steps', 'Ideas', 'Notes', 'About']);
   });
   await phone.context().close();
 
@@ -248,14 +248,18 @@ try {
     assert.equal((await placeOf(desk)).id, 'wd_nb');
   });
 
-  await check('Steps: “all 3 ›” zooms into every step; ticking the next step ticks it', async () => {
+  await check('Steps: “all 3 ›” opens the Steps page (Alt + 6 too); ticking the next step ticks it', async () => {
     await desk.locator('#wh-next-row .wt-all').click();
-    await desk.waitForFunction(() => history.state?.part === 'steps' && !document.querySelector('#wh-zoom-title').hidden);
-    assert.equal(await desk.locator('#wh-zoom-title').innerText(), 'Steps');
-    assert.equal(await desk.locator('#wh-steps .pl-task:not(.done)').count(), 3);
-    assert.equal(await desk.locator('#wh-outline').isVisible(), false);
-    await desk.locator('#wh-back').click();
+    await desk.waitForFunction(() => history.state?.pageId === 'steps-wd_nb' && document.querySelector('.notebook.nb-steps'));
+    assert.equal(await desk.locator('#nb-title').innerText(), 'Steps');
+    await desk.goBack();
     await desk.waitForFunction(() => document.documentElement.dataset.view === 'world' && !history.state?.part);
+    await sleep(300);
+    await desk.keyboard.press('Alt+6');
+    await desk.waitForFunction(() => history.state?.pageId === 'steps-wd_nb');
+    await desk.goBack();
+    await desk.waitForFunction(() => document.documentElement.dataset.view === 'world' && !history.state?.part);
+    await sleep(300);
     await desk.locator('#wh-next-row .wt-tick').click();
     await sleep(800);
     assert.equal((await get(desk, 'st_4')).fields.done, true);
