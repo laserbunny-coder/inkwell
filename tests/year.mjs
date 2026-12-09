@@ -300,9 +300,16 @@ try {
     await page.locator('#plan-sheet .bk-pill', { hasText: 'Shoot' }).click();
     await page.waitForSelector('.bk-pop');
     await page.locator('.bk-pop [data-d="from"]').fill(`${Y}-03-11`);
+    // Any colour: + opens the same picker as an area's Colour menu.
+    await page.locator('.bk-pop .bk-more').click();
+    await page.locator('.bk-pop .cp-more .cp-sw[title="#2F7DB5"]').click();
+    assert.equal(await page.locator('.bk-pop .bk-more[aria-pressed="true"]').count(), 1);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/year-block-picker.png` });
     await page.locator('.bk-pop [data-b="ok"]').click();
+    await page.waitForFunction(() => true);
     await page.waitForFunction(async () => true);
     await page.waitForFunction((d) => document.querySelector(`#plan-sheet .yd[data-day="${d}"] .bl`)?.textContent === 'Shoot', `${Y}-03-11`);
+    assert.ok((await blocks(page)).some((x) => x.fields.label === 'Shoot' && x.fields.color === '#2F7DB5'), 'its new colour');
     await page.locator('#plan-sheet .bk-pill', { hasText: 'Shoot' }).click();
     await page.locator('.bk-pop [data-b="del"]').click();
     await page.waitForFunction(() => ![...document.querySelectorAll('#plan-sheet .bk-pill')].some((x) => /Shoot/.test(x.textContent)));

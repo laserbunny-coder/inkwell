@@ -15,6 +15,7 @@ import { trash, restore } from './trash.js';
 import { make } from './dom.js';
 import { addDays, dateOf } from './tasks.js';
 import { PALETTE } from './library.js';
+import { swatches } from './colourpick.js';
 
 const long = (iso, o) => dateOf(iso).toLocaleDateString('en-US', o);
 export const EXTRA = ['#C9774F', '#E0A030', '#7A5BA8', '#2E7D9A'];
@@ -174,6 +175,31 @@ export function blockBox(plan, b, at, done = () => {}) {
     s.setAttribute('aria-pressed', String(k === c));
     cl.append(s);
   }
+  // Any colour (Dec 9, Michael): the same picker as an area's Colour menu, in the box.
+  const more = make('button', 'bk-c bk-more', '+');
+  more.type = 'button';
+  more.title = 'More colours';
+  more.setAttribute('aria-label', 'More colours');
+  more.setAttribute('aria-expanded', 'false');
+  if (!cols.includes(c)) { more.style.setProperty('--c', c); more.classList.add('on'); more.setAttribute('aria-pressed', 'true'); }
+  cl.append(more);
+  let picker = null;
+  more.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (picker) { picker.remove(); picker = null; more.setAttribute('aria-expanded', 'false'); return; }
+    picker = swatches(c, (k) => {
+      c = k;
+      p.querySelectorAll('[data-c]').forEach((q) => q.setAttribute('aria-pressed', String(q.dataset.c === k)));
+      const own = !cols.includes(k);
+      more.classList.toggle('on', own);
+      more.setAttribute('aria-pressed', String(own));
+      if (own) more.style.setProperty('--c', k); else more.style.removeProperty('--c');
+    }, { keep: true, base: false });
+    picker.classList.add('bk-pick');
+    cl.after(picker);
+    more.setAttribute('aria-expanded', 'true');
+    p.style.top = `${Math.max(8, Math.min(parseFloat(p.style.top) || 8, innerHeight - p.offsetHeight - 8))}px`;
+  });
   const bt = make('div', 'bk-bt');
   const btn = (v, label, cls = '') => { const x = make('button', cls, label); x.type = 'button'; x.dataset.b = v; return x; };
   if (b.id) bt.append(btn('del', 'Remove', 'bk-del'));
@@ -191,7 +217,7 @@ export function blockBox(plan, b, at, done = () => {}) {
   to.addEventListener('change', dates);
   p.addEventListener('click', async (e) => {
     const k = e.target.closest('[data-c]');
-    if (k) { c = k.dataset.c; p.querySelectorAll('[data-c]').forEach((q) => q.setAttribute('aria-pressed', String(q === k))); return; }
+    if (k) { c = k.dataset.c; p.querySelectorAll('[data-c]').forEach((q) => q.setAttribute('aria-pressed', String(q === k))); more.classList.remove('on'); more.setAttribute('aria-pressed', 'false'); more.style.removeProperty('--c'); return; }
     const a = e.target.closest('[data-b]');
     if (!a) return;
     const v = a.dataset.b;
