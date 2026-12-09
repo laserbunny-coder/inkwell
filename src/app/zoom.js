@@ -45,7 +45,7 @@ const touch = media('touch');
 // Today and Now as one (Nov 25 2026): Today sits in the middle, and Now is
 // Today zoomed into a task (nowzoom.js). The Year has its stop back.
 export const STOPS = [
-  { id: 'year', word: 'Year', title: 'Year: twelve months from now' },
+  { id: 'year', word: 'Year', title: 'Year: the whole calendar year' },
   { id: 'month', word: 'Month', title: 'Month: the next four weeks' },
   { id: 'week', word: 'Week', title: 'Week: seven days and what’s for any day this week' },
   { id: 'today', word: 'Today', title: 'Today: the day; zoom into a task and it’s Now' },
@@ -218,6 +218,7 @@ export async function zoomOut() {
   // Out of a week: the month most of it is in (a calendar grid, Dec 2026).
   if (s === 'week' && p?.week) { const m = weekOf(p.week)[3].slice(0, 7); return zoomGo({ view: 'plan', tab: 'ahead', ...(m === isoOf().slice(0, 7) ? {} : { week: `${m}-01` }) }, 'out'); }
   if (s === 'week') return toStop('month');
+  if (s === 'month' && p?.week && p.week.slice(0, 4) !== isoOf().slice(0, 4)) return zoomGo({ view: 'plan', tab: 'year', week: `${p.week.slice(0, 4)}-01-01` }, 'out');
   if (s === 'month') return toStop('year');
   if (s === 'project') {
     if (p?.view === 'world') return toStop('desk');
@@ -260,6 +261,11 @@ function pan(dir) {
   if (p?.view === 'plan' && p.tab === 'ahead') {
     const m = monthStep(p.week || isoOf(), dir);
     return zoomGo({ view: 'plan', tab: 'ahead', ...(m === isoOf().slice(0, 7) ? {} : { week: `${m}-01` }) }, dir > 0 ? 'next' : 'prev');
+  }
+  // Year: the year before or after.
+  if (p?.view === 'plan' && p.tab === 'year') {
+    const y = Number(String(p.week || isoOf()).slice(0, 4)) + dir;
+    return zoomGo({ view: 'plan', tab: 'year', ...(String(y) === isoOf().slice(0, 4) ? {} : { week: `${y}-01-01` }) }, dir > 0 ? 'next' : 'prev');
   }
   // Where (Part 4): the next project, the next piece, the next bible page.
   return panPlace(p, dir);
@@ -585,7 +591,7 @@ function edges() {
 addCommands(() => [
   { group: 'go', label: 'Now: zoom into the one thing, from anywhere', keys: 'Alt+`', words: ['now', 'one thing', 'ruler', 'zoom', 'current'], run: () => goNow(), when: () => !inPane },
   { group: 'go', label: 'Month: the next four weeks', keys: '2', words: ['month', 'four weeks', 'weeks', 'ahead', 'zoom', 'ruler'], run: () => toStop('month'), when: () => !inPane },
-  { group: 'go', label: 'Year: twelve months from now', keys: '1', words: ['year', 'months', 'zoom', 'ruler', 'sometime this year', 'later'], run: () => toStop('year'), when: () => !inPane },
+  { group: 'go', label: 'Year: the whole calendar year', keys: '1', words: ['year', 'months', 'zoom', 'ruler', 'sometime this year', 'later'], run: () => toStop('year'), when: () => !inPane },
   { group: 'new', label: 'Get it out of your head: a thought, filed', keys: 'Alt+J', words: ['thought', 'capture', 'out of your head', 'note', 'idea', 'inbox', 'jot'], run: () => thoughtBox(), when: () => !inPane },
   { group: 'go', label: 'Zoom out one step', keys: 'Esc', words: ['zoom', 'out', 'step out', 'further', 'ruler', 'back'], run: () => zoomOut(), when: () => !inPane },
   { group: 'go', label: 'Zoom in one step', keys: 'Enter', words: ['zoom', 'in', 'step in', 'closer', 'ruler'], run: () => zoomIn(), when: () => !inPane }

@@ -168,7 +168,7 @@
 }
 
 /* Week and Month use the width they're given. */
-.pl-sheet:is([data-tab="week"], [data-tab="ahead"]) { max-width: 1680px; }
+.pl-sheet:is([data-tab="week"], [data-tab="ahead"], [data-tab="year"]) { max-width: 1680px; }
 
 /* ---------- Month: a calendar grid ---------- */
 .pm-grid { display: flex; flex-direction: column; margin-top: 6px; }
@@ -245,3 +245,61 @@ html:not(.tc-off) .sf-col.sf-area { border-top: 3px solid var(--ac, var(--line))
 .cp-demo.dot { width: 7px; height: 7px; background: var(--d); }
 .cp-demo.wash { border-radius: 3px; background: color-mix(in srgb, var(--d) 35%, transparent); }
 .cp-demo.off { border: 1.5px solid var(--faint); }
+
+/* ---------- Year (Dec 2026): the calendar year, days big enough to drop on ---------- */
+.yr-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.yr-faces { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; padding: 2px; }
+.yr-face { border: 0; background: none; color: var(--muted); font: 12.5px var(--ui); padding: 3px 10px; border-radius: 99px; cursor: pointer; }
+.yr-face[aria-pressed="true"] { background: var(--tint); color: var(--ink); }
+.yr-title { cursor: default; }
+.yr-body { font-family: var(--ui); margin: 10px 0 14px; }
+.yd { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 30px; padding: 2px 4px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 4%, var(--bg)); color: var(--muted); font-size: 11.5px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.yd.we { color: var(--faint); }
+.yd:not(.blank):hover { outline: 1px solid var(--faint); }
+.yd.today { color: var(--accent); font-weight: 700; outline: 1.5px solid var(--accent); }
+.yd.past { opacity: .55; }
+.yd.blank { background: none; cursor: default; }
+.yd.zm-dropon, .yd.drop-on { outline: 2px dashed var(--accent); background: var(--tint); }
+.yd-pips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; max-width: 100%; pointer-events: none; }
+.yd-pips b { width: 6px; height: 6px; border-radius: 50%; background: var(--pc, var(--ink)); opacity: .8; }
+.yd-pips b.done { background: none; box-shadow: 0 0 0 1px var(--pc, var(--ink)) inset; opacity: .6; }
+.yd-n { pointer-events: none; }
+/* Twelve months: 6 a row on a wide screen, 4 on a middling one, 2 on a phone. */
+.yr-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px 20px; min-height: calc(100vh - 260px); grid-auto-rows: 1fr; }
+@media (max-width: 1600px) { .yr-wall { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .yr-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; min-height: 0; grid-auto-rows: auto; } .yr-g { flex: none; grid-auto-rows: 40px; } }
+.yr-mm { display: flex; flex-direction: column; min-width: 0; border-radius: 8px; }
+.yr-mm.zm-dropon { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.yr-mh { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin: 0 0 4px; font: 600 13.5px var(--ui); }
+.yr-name { border: 0; background: none; padding: 0; color: var(--ink); font: inherit; cursor: pointer; }
+.yr-name:hover, .yr-ml:hover, .yr-wm:hover, .yr-wk:hover { color: var(--accent); }
+.yr-mm.yr-cur .yr-name { color: var(--accent); }
+.yr-cnt { font-weight: 400; font-size: 11.5px; color: var(--faint); }
+.yr-g { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(30px, 1fr); gap: 2px; }
+.yr-g .yd { min-height: 0; }
+.yr-dn { font-size: 10px; color: var(--faint); text-align: center; }
+/* Month rows: 12 rows of 31 days. */
+.yr-rows { display: grid; grid-template-columns: 52px repeat(31, minmax(22px, 1fr)); grid-auto-rows: minmax(44px, 1fr); gap: 2px; min-height: calc(100vh - 260px); overflow-x: auto; }
+.yr-ml { border: 0; background: none; padding: 0; color: var(--ink); font: 600 12.5px var(--ui); text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; border-radius: 6px; }
+.yr-ml small { font-weight: 400; font-size: 10px; color: var(--faint); }
+.yr-ml.zm-dropon { outline: 2px dashed var(--accent); }
+.yr-rows .yd { padding: 2px 3px; }
+.yr-rows .yd.we:not(.blank) { background: color-mix(in srgb, var(--ink) 5%, var(--bg)); }
+/* Week rows: a row a week, each day's first line in words. */
+.yr-weeks { display: grid; grid-template-columns: 58px repeat(7, minmax(0, 1fr)); gap: 2px; }
+.yr-wl { display: flex; flex-direction: column; align-items: flex-start; padding-top: 3px; font-size: 12px; color: var(--faint); }
+.yr-wm { border: 0; background: none; padding: 0; color: var(--ink); font: 600 12px var(--ui); cursor: pointer; }
+.yr-wk { border: 0; background: none; padding: 0; color: var(--faint); font: 12px var(--ui); cursor: pointer; }
+.yr-weeks .yd { align-items: stretch; min-height: 40px; }
+.yd-w { color: var(--ink); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; border-left: 2px solid var(--ac, transparent); padding-left: 3px; }
+.yd-w.done { color: var(--faint); text-decoration: line-through; }
+.yd-more { font-size: 10.5px; color: var(--faint); pointer-events: none; }
+/* Sometime this year, and the strips a phone's year turns into. */
+.yr-later { margin-top: 4px; }
+.yr-strips { display: none; }
+.pw-planner.strips .yr-body, .pw-planner.strips .yr-later { display: none; }
+.pw-planner.strips .yr-strips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.yr-strip { display: flex; align-items: center; justify-content: center; min-height: 40px; border: 1.5px dashed var(--faint); border-radius: 10px; font: 15px var(--ui); }
+.yr-strip span { color: var(--faint); margin-left: 6px; }
+.yr-strip.zm-dropon { border-color: var(--accent); background: var(--tint); }
+.yr-planner.one .yr-rows, .yr-planner.one .yr-weeks { min-height: 0; }

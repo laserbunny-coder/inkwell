@@ -118,7 +118,7 @@ try {
     assert.match(await p.locator('#plan-sheet .pl-top h1').first().innerText(), /\w+ 20\d\d/);
     await p.keyboard.press('-');
     await at(p, 'year');
-    await p.waitForSelector('.yr-month');
+    await p.waitForSelector('.yr-mm');
     assert.equal((await place(p)).tab, 'year');
     await p.keyboard.press('-');
     await sleep(150);
@@ -128,10 +128,10 @@ try {
     await p.waitForSelector('#plan-sheet .pm-grid');
     await p.keyboard.press('1');
     await at(p, 'year');
-    await p.waitForSelector('.yr-month');
-    assert.equal(await p.locator('.yr-month').count(), 12);
+    await p.waitForSelector('.yr-mm');
+    assert.equal(await p.locator('.yr-mm').count(), 12);
     assert.equal(await p.locator('.yr-later').isVisible(), true);
-    await p.locator('.yr-month').nth(2).locator('.yr-name').click();
+    await p.locator('.yr-mm').nth(2).locator('.yr-name').click();
     await at(p, 'month');
     assert.equal((await place(p)).tab, 'ahead', 'a month opens as its calendar');
     assert.match((await place(p)).week, /-01$/, 'at its 1st');
