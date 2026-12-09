@@ -160,7 +160,7 @@ export class Pick {
   active() { return this.plan.pageShown && TIME_TABS.includes(this.plan.tab) && document.documentElement.dataset.view === 'plan'; }
   rows() {
     return [...this.plan.sheet.querySelectorAll('[data-task]:not([data-part]):not([data-ghost])')]
-      .filter((el) => !el.parentElement?.closest('[data-task]') && el.getClientRects().length);
+      .filter((el) => !el.parentElement?.closest('[data-task]') && !el.closest('.sf') && el.getClientRects().length); // the steps shelf has its own keys
   }
   rowOf(id) { return id ? this.rows().find((el) => el.dataset.task === id) || null : null; }
   set(id, { scroll = true } = {}) {
@@ -270,7 +270,7 @@ export class Pick {
   context(e) {
     if (!this.active()) return;
     // Today as an outline: a right-click anywhere on a line is the task's menu (as in Tana).
-    if (e.target.closest?.('.pl-ol')) return;
+    if (e.target.closest?.('.pl-ol, .sf')) return; // the steps shelf has its own menu
     const row = e.target.closest?.('[data-task]:not([data-part]):not([data-ghost])');
     if (!row || !this.plan.sheet.contains(row) || typing(e.target)) return;
     e.preventDefault();

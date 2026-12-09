@@ -73,6 +73,7 @@ const seed = (rows) => new Promise((res, rej) => {
 const browser = withoutSync(await chromium.launch());
 async function open(viewport, extra = {}) {
   const ctx = await browser.newContext({ colorScheme: 'dark', timezoneId: 'America/Los_Angeles', viewport, ...extra });
+  await ctx.addInitScript(() => localStorage.setItem('weekStart', '1')); // these checks were written for weeks that start on Monday
   await ctx.exposeFunction('__db', (op, a) => (op === 'desk' ? { needs: db.needs.map((n) => ({ ...n })), updates: db.updates.filter((u) => u.created_at >= a).map((u) => ({ ...u })) } : op === 'all' ? { needs: db.needs, updates: db.updates } : null));
   await ctx.addInitScript(() => { window.__desk = { desk: (s) => window.__db('desk', s), deskAll: () => window.__db('all'), doneNeed: () => null, laterNeed: () => null }; });
   const page = await ctx.newPage();

@@ -1,0 +1,171 @@
+/* The Week and Month planner (Dec 2026): the days on top, the steps shelf
+   under them. Seven equal columns from the day the week starts on, no ruled
+   lines (only each day's header underline, in the accent on today). */
+
+.pw-top { align-items: center; margin-bottom: 10px; }
+.pw-titles { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+.pw-titles h1 { margin: 0; }
+.pw-month, .pw-wkno { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.pw-month:hover { color: var(--accent); }
+.pw-wkno { color: var(--faint); font: 15px var(--ui); }
+.pw-wkno:hover { color: var(--accent); }
+.pw-titles .pl-nav { align-self: center; }
+.pw-onecol[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+.pw-planner { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.pw-planner .pw-main { min-width: 0; }
+
+/* ---------- the week ---------- */
+.pw-planner .pw-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0 14px; margin-top: 6px; }
+.pw-planner .pw-day { display: flex; flex-direction: column; min-width: 0; min-height: 220px; border-radius: 8px; }
+.pw-planner .pw-h { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; width: 100%; border: 0; border-bottom: 1.5px solid var(--ink); background: none; padding: 2px 2px 4px; color: var(--ink); font: 600 14px var(--ui); text-align: left; cursor: pointer; white-space: nowrap; }
+.pw-planner .pw-h b { font: inherit; }
+.pw-planner .pw-dn { margin-left: auto; color: var(--faint); font-weight: 400; font-size: 13px; }
+.pw-planner .pw-n { display: none; }
+.pw-planner .pw-h:hover b { color: var(--accent); }
+.pw-planner .pw-day.today .pw-h { border-color: var(--accent); color: var(--accent); }
+.pw-planner .pw-day.today .pw-dn { color: var(--accent); }
+.pw-planner .pw-day.past .pw-h { opacity: .55; }
+.pw-list { display: flex; flex-direction: column; gap: 0; min-height: 30px; padding: 4px 0 6px; }
+.pw-planner .pw-day .pw-list { flex: 1; }
+.pw-none { margin: 0; padding: 2px 4px; color: var(--faint); font: 12.5px var(--ui); }
+
+/* A line on a day: circle, words (2 lines; 3 on a phone; all while typing), crumb. */
+.pw-task { position: relative; display: flex; align-items: flex-start; gap: 7px; width: 100%; padding: 5px 26px 5px 4px; border-radius: 7px; min-height: 34px; color: var(--ink); font: 13.5px/1.35 var(--ui); text-align: left; min-width: 0; touch-action: pan-y; }
+.pw-task:hover { background: var(--tint); }
+.pw-task[draggable="true"] { cursor: grab; }
+.pw-ring { flex: none; width: 16px; height: 16px; margin-top: 2px; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: none; display: grid; place-items: center; cursor: pointer; }
+.pw-ring:hover { border-color: var(--accent); }
+.pw-task.done .pw-ring { background: var(--accent); border-color: var(--accent); }
+.pw-task.done .pw-ring::after, .sf-row.done .sf-ring::after { content: ""; width: 4px; height: 8px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.pw-ring:disabled { cursor: default; opacity: .6; }
+.pw-tx { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pw-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; outline: none; }
+.pw-t[contenteditable="true"] { user-select: text; -webkit-user-select: text; }
+
+.pw-t:focus { -webkit-line-clamp: unset; display: block; box-shadow: 0 1px 0 var(--accent); }
+.pw-tx .pw-rep { display: none; }
+.pw-task:not(.done) .pw-tx:has(.pw-rep) .pw-t::after { content: " ↻"; color: var(--faint); font-size: 12px; }
+.pw-cr { display: block; font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pw-task.done .pw-t { color: var(--faint); text-decoration: line-through; }
+.pw-task.ghost { opacity: .5; }
+.pw-task.theirs { opacity: .6; }
+.pw-task.timing .pw-cr { color: var(--accent); }
+.pw-off { position: absolute; right: 2px; top: 4px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--faint); font-size: 13px; opacity: 0; cursor: pointer; }
+.pw-task:hover .pw-off, .pw-off:focus-visible { opacity: 1; }
+.pw-off:hover { color: var(--accent); background: var(--tint); }
+@media (--touch) { .pw-off { opacity: .6; } .pw-t { -webkit-line-clamp: 3; } }
+.pw-task.dragging { opacity: .35; }
+.pw-task.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.pw-task.drop-after { box-shadow: 0 2px 0 var(--accent); }
+.pw-planner .pw-day.drop-on, .pw-planner .pw-tray.drop-on, .pw-np.drop-on, .sf.drop-on { background: var(--tint); outline: 2px dashed var(--accent); outline-offset: -2px; }
+.pw-flash { animation: pw-flash 1.4s ease; }
+@keyframes pw-flash { 0%, 40% { background: var(--tint); box-shadow: 0 0 0 2px var(--accent) inset; } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .pw-flash { animation: none; background: var(--tint); } }
+
+/* Adding on a day: a quiet row that shows on hover (always on a phone). */
+.pw-planner .pw-day .pl-add, .pw-chips .pl-add { grid-template-columns: minmax(0, 1fr); margin: 0; padding: 4px 4px; min-height: 0; opacity: 0; }
+.pw-planner .pw-day .pl-add .pl-check, .pw-chips .pl-add .pl-check { display: none; }
+.pw-planner .pw-day .pl-add input, .pw-chips .pl-add input { font: 13px var(--ui); grid-column: 1; }
+.pw-planner :is(.pw-day, .pw-tray):hover .pl-add, .pw-planner .pl-add:focus-within { opacity: 1; }
+
+/* Any day this week: one slim row under the days. */
+.pw-planner .pw-tray { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; margin: 6px 0 0; padding: 6px 4px; border-radius: 8px; }
+.pw-planner .pw-tray .pl-label { margin: 0; font: 12.5px var(--ui); color: var(--faint); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.pw-chips { display: flex; flex-direction: row; flex-wrap: wrap; gap: 2px 6px; align-items: flex-start; flex: 1; min-width: 0; min-height: 28px; padding: 0; }
+.pw-chips .pw-task { width: auto; max-width: 280px; }
+.pw-chips .pl-add { width: 160px; }
+
+/* ---------- the shelf ---------- */
+.sf { margin-top: 14px; padding: 4px 0 10px; border-top: 1px solid var(--line); background: var(--bg); border-radius: 0; }
+.sf-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 2px 8px; }
+.sf-path { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; color: var(--muted); font: 14px var(--ui); }
+.sf-path button { border: 0; background: none; padding: 4px 3px; border-radius: 5px; color: inherit; font: inherit; cursor: pointer; }
+.sf-path button:hover { color: var(--accent); }
+.sf-path b { padding: 4px 3px; color: var(--ink); font-weight: 600; }
+.sf-path i { color: var(--faint); font-style: normal; }
+.sf-sp { flex: 1; }
+.sf-hide { display: flex; align-items: center; gap: 6px; color: var(--muted); font: 13px var(--ui); cursor: pointer; }
+.sf-hide input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.sf-cols { display: flex; gap: 12px; overflow-x: auto; padding: 2px 0 12px; scroll-snap-type: x proximity; align-items: stretch; }
+.sf-col { flex: 0 0 clamp(240px, 24%, 340px); display: flex; flex-direction: column; max-height: 60vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; scroll-snap-align: start; padding-bottom: 8px; }
+.sf-addcol { flex-basis: 170px; background: none; border-style: dashed; padding: 6px; }
+.sf-ch { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 9px 10px 7px; border-bottom: 1px solid var(--line); background: var(--panel); border-radius: 12px 12px 0 0; }
+.sf-zn { flex: 1; min-width: 0; font: 600 14px var(--ui); color: var(--ink); outline: none; overflow-wrap: anywhere; }
+.sf-zn.plain { color: var(--muted); }
+.sf-cdot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ac, var(--faint)); }
+.sf-ch .sf-zoom { position: static; opacity: .7; }
+.sf-ol { list-style: none; margin: 0; padding: 4px 4px 0; }
+.sf-ol .sf-ol { padding: 0 0 0 14px; margin-left: 10px; border-left: 1px solid var(--line); }
+.sf-row { position: relative; display: flex; align-items: flex-start; gap: 7px; padding: 5px 52px 5px 4px; border-radius: 7px; min-height: 34px; font: 13.5px/1.35 var(--ui); color: var(--ink); touch-action: pan-y; }
+.sf-row:hover { background: var(--tint); }
+.sf-row[draggable="true"] { cursor: grab; }
+.sf-ring { flex: none; width: 16px; height: 16px; margin-top: 2px; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: none; display: grid; place-items: center; cursor: pointer; }
+.sf-ring:hover { border-color: var(--accent); }
+.sf-ring:disabled { cursor: default; }
+.sf-nob { flex: none; width: 16px; }
+.sf-tx { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; outline: none; }
+:is(.sf-tx, .sf-zn)[contenteditable="true"] { cursor: text; user-select: text; -webkit-user-select: text; }
+:is(.sf-tx, .sf-zn):empty::before { content: attr(data-ph); color: var(--faint); }
+:is(.sf-tx, .sf-zn):focus { box-shadow: 0 1px 0 var(--accent); }
+.sf-li.head > .sf-row .sf-tx, .sf-world > .sf-row .sf-tx, .sf-area > .sf-row .sf-tx { font-weight: 600; }
+.sf-li.on-day > .sf-row .sf-tx { color: var(--muted); }
+.sf-li.on-day > .sf-row .sf-ring { border-color: var(--accent); }
+.sf-row.theirs { opacity: .6; }
+.sf-meta { flex: none; display: flex; gap: 5px; align-items: center; margin-top: 1px; }
+.sf-n { color: var(--faint); font: 11.5px var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sf-n b { color: var(--accent); font-weight: 500; }
+.sf-crumb { color: var(--faint); font-size: 11.5px; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.sf-pill { border: 0; border-radius: 99px; padding: 1px 7px; background: var(--accent); color: var(--bg); font: 500 11.5px var(--ui); white-space: nowrap; cursor: pointer; }
+.sf-pill:hover { filter: brightness(1.1); }
+.sf-pill.loose { background: none; color: var(--muted); border: 1px dashed var(--faint); padding: 0 6px; cursor: default; }
+.sf-zoom, .sf-fold { position: absolute; top: 3px; width: 24px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
+.sf-zoom { right: 26px; font-size: 15px; opacity: 0; }
+.sf-fold { right: 1px; font-size: 11px; }
+.sf-row:hover > .sf-zoom, .sf-zoom:focus-visible { opacity: 1; }
+@media (--touch) { .sf-zoom { opacity: .6; } }
+:is(.sf-zoom, .sf-fold):hover { color: var(--accent); background: var(--tint); }
+.sf-add { display: block; width: calc(100% - 8px); margin: 2px 4px 0; padding: 7px 8px; min-height: 34px; border: 0; border-radius: 7px; background: none; color: var(--faint); font: 13px var(--ui); text-align: left; cursor: pointer; }
+.sf-add:hover { color: var(--accent); background: var(--tint); }
+.sf-empty { margin: 8px; color: var(--faint); font: 13px var(--ui); }
+.sf-row.dragging { opacity: .35; }
+.sf-row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.sf-row.drop-after { box-shadow: 0 2px 0 var(--accent); }
+.sf-row.pw-flash { animation: pw-flash 1.4s ease; }
+
+/* ---------- one column and the phone: a split screen ---------- */
+.pw-planner.one { --split: 46vh; }
+.pw-planner.one .pw-main { height: var(--split); overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.pw-planner.one .pw-week { display: block; margin-top: 0; }
+.pw-planner.one .pw-day { min-height: 0; margin-bottom: 10px; }
+.pw-planner.one .pw-day .pl-add { display: none; }
+.pw-planner.one .pw-day:hover .pl-add, .pw-planner.one .pw-day .pl-add:focus-within { display: grid; }
+.pw-planner.one .sf { margin-top: 0; border-top: 0; height: calc(100dvh - var(--split) - 170px); min-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+.pw-planner.one .sf-cols { display: block; overflow: visible; padding: 0; }
+.pw-planner.one .sf-col { max-height: none; overflow: visible; border: 0; background: none; border-radius: 0; padding: 0; }
+.pw-planner.one .sf-ch { position: static; background: none; border-radius: 0; padding: 10px 4px 4px; }
+.pw-planner.one .sf-addcol { padding: 6px 0; }
+@media (--touch) {
+  .pw-planner.one { --split: 46dvh; }
+  .pw-planner.one .sf { height: calc(100dvh - var(--split) - 150px); }
+  .pw-planner .sf-row, .pw-task { min-height: 40px; }
+}
+
+/* While a step comes up from the shelf, the week is seven big strips. */
+.pw-planner.strips .pw-week { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(38px, 1fr); gap: 4px; }
+.pw-planner.strips .pw-main { display: flex; flex-direction: column; gap: 5px; }
+.pw-planner.strips .pw-day { margin: 0; min-height: 0; display: flex; align-items: center; justify-content: center; border: 1.5px dashed var(--faint); border-radius: 10px; padding: 0 14px; }
+.pw-planner.strips .pw-day.today { border-color: var(--accent); }
+.pw-planner.strips .pw-day > :not(.pw-h), .pw-planner.strips .pw-tray .pw-chips, .pw-planner.strips .pw-main > .pl-note { display: none; }
+.pw-planner.strips .pw-h { border: 0; padding: 0; font-size: 15px; pointer-events: none; }
+.pw-planner.strips .pw-h .pw-n { display: inline; margin-left: 8px; color: var(--faint); font-weight: 400; }
+.pw-planner.strips .pw-tray { justify-content: center; border: 1.5px dashed var(--faint); border-radius: 10px; min-height: 44px; margin: 0; }
+
+/* A computer a bit narrow for seven columns still keeps seven (the weekend isn't squeezed). */
+@media (max-width: 1000px) and (hover: hover) {
+  .pw-planner:not(.one) .pw-week { gap: 0 8px; }
+  .pw-planner:not(.one) .pw-task { padding-right: 20px; }
+}
+
+/* Week and Month use the width they're given. */
+.pl-sheet:is([data-tab="week"], [data-tab="ahead"]) { max-width: 1680px; }

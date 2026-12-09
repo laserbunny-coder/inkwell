@@ -84,6 +84,7 @@ const browser = withoutSync(await chromium.launch());
 async function open(opts) {
   const ctx = await browser.newContext({ colorScheme: 'dark', timezoneId: 'America/Los_Angeles', ...opts });
   await ctx.addInitScript(() => { try { if (localStorage.getItem('planRest') === null) localStorage.setItem('planRest', '1'); } catch { /* no storage */ } }); // the rest of Plan shown, as before its line
+  await ctx.addInitScript(() => localStorage.setItem('weekStart', '1')); // written for weeks that start on Monday
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
@@ -109,7 +110,8 @@ async function drag(p, from, to) {
 
 try {
   // ---------- the rules, worked out on their own ----------
-  const { horizon, whenOf, whenHeadings, looseWord, weekPlan, dayPlan } = await import('../src/tasks.js');
+  const { horizon, whenOf, whenHeadings, looseWord, weekPlan, dayPlan, setWeekStart } = await import('../src/tasks.js');
+  setWeekStart(1); // these rules were written for weeks that start on Monday
   await check('loose time: the headings move with the weeks, and a month near its end shows the next one by name', async () => {
     const h = horizon('2026-11-13');
     assert.deepEqual(whenHeadings(h).map((x) => x.label), ['Today', 'Tomorrow', 'This week', 'Next week', 'This month', 'Later']);
@@ -149,7 +151,7 @@ try {
     await go(page, { view: 'plan', tab: 'week' });
     await page.waitForSelector('.pw-week');
     const before = await page.locator('.pw-week').boundingBox();
-    await page.locator('.pl-pull:visible').click();
+    await page.evaluate(() => window.__plan.hooks.pull()); // From a project: Ctrl + K now that the Week has its own shelf
     await page.waitForSelector('.pull:not([hidden]) .pu-line');
     assert.equal(await page.locator('.pu-name').innerText(), 'The Ninja Bunch');
     assert.ok(await page.evaluate(() => document.documentElement.classList.contains('pulling')));
@@ -208,9 +210,9 @@ try {
   await check('Week: one press and one drag puts a project step on a day; the tray is “Any day this week”', async () => {
     await go(page, { view: 'plan', tab: 'week' });
     await page.waitForSelector('.pw-week');
-    assert.equal(await page.locator('.pw-tray .pl-label').innerText(), 'ANY DAY THIS WEEK');
+    assert.equal(await page.locator('.pw-tray .pl-label').innerText(), 'Any day this week');
     assert.deepEqual(await page.locator('.pw-tray .pw-task .pw-t').allInnerTexts(), ['Old loose one'], 'no task without a When is listed');
-    await page.locator('.pl-pull:visible').click();
+    await page.evaluate(() => window.__plan.hooks.pull()); // From a project: Ctrl + K now that the Week has its own shelf
     await page.waitForSelector('.pull:not([hidden]) .pu-line');
     const from = await centre(page.locator('.pu-line', { hasText: 'Pick the stills' }).locator('.pu-words'));
     const sat = await centre(page.locator('.pw-day[data-day="2026-11-14"] .pw-h'));
@@ -264,7 +266,7 @@ try {
 
   await check('phone: From a project opens the project in the bottom half of the Week', async () => {
     await go(phone, { view: 'plan', tab: 'week' });
-    await phone.locator('.pl-pull:visible').click();
+    await phone.evaluate(() => window.__plan.hooks.pull());
     await phone.waitForSelector('.pull:not([hidden]) .pu-line');
     assert.ok(await phone.evaluate(() => document.documentElement.classList.contains('pulling-phone')));
     const b = await phone.locator('.pull').boundingBox();

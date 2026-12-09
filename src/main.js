@@ -12,6 +12,7 @@ import './style.css';
 import './frame.css';
 import './desk.css';
 import './plan.css';
+import './planner.css';
 import './zoom.css';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
