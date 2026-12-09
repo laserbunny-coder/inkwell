@@ -45,6 +45,12 @@ export function setWeekStart(n) {
   try { localStorage.setItem('weekStart', String(firstDay)); } catch { /* private */ }
 }
 // The week a day is in, from its first day (Sunday unless set to Monday).
+// Nate's tasks (and anyone's kept by the Acro HQ board): only they tick or
+// delete them, on the board. A task merely marked for someone else (owner
+// "Elle", Dec 2026) is still Michael's to tick, move, rename and delete.
+export const boardTheirs = (row, t = row?.fields?.task) => !!(t?.owner && t.owner !== 'me' && (row?.fields?.hq || /^nate$/i.test(String(t.owner).trim())));
+export const ownerOf = (t) => (t?.owner && t.owner !== 'me' ? String(t.owner) : '');
+
 export const weekOf = (iso) => {
   const d = dateOf(iso);
   const back = (d.getDay() - firstDay + 7) % 7;

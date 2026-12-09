@@ -115,6 +115,7 @@
 .sf-meta { flex: none; display: flex; gap: 5px; align-items: center; margin-top: 1px; }
 .sf-n { color: var(--faint); font: 11.5px var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sf-n b { color: var(--accent); font-weight: 500; }
+.sf-owner { color: var(--muted); font: 500 11.5px var(--ui); white-space: nowrap; }
 .sf-crumb { color: var(--faint); font-size: 11.5px; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 .sf-pill { border: 0; border-radius: 99px; padding: 1px 7px; background: var(--accent); color: var(--bg); font: 500 11.5px var(--ui); white-space: nowrap; cursor: pointer; }
 .sf-pill:hover { filter: brightness(1.1); }

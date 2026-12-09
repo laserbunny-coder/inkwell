@@ -427,6 +427,46 @@ try {
     assert.deepEqual(page.errors, []);
   });
 
+  await check('A step marked for Elle is still mine: not faint, says Elle, deletes; Undo goes back through many deletes', async () => {
+    const C = 'steps-wd_camp';
+    await page.evaluate(seed, [
+      task('e_1', C, 5120, 'Elle: answer the nine questions', { owner: 'Elle' }),
+      task('e_2', C, 6144, 'Elle: decide on the payroll switch', { owner: 'Elle', day: add(TODAY, -5) }),
+      task('e_3', C, 7168, 'Pack the lantern'),
+    ]);
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.dataset.started === '1');
+    await week(page);
+    if (!(await page.locator('.sf-path b', { hasText: 'Camping' }).count())) {
+      if (!(await page.locator('.sf-path b', { hasText: 'All areas' }).count())) { await page.locator('.sf-path button').first().click(); await zoomedTo(page, 'All areas'); }
+      await srow(page, 'Camping').locator('.sf-zoom').click();
+      await zoomedTo(page, 'Camping');
+    }
+    const elle = srow(page, 'Elle: decide on the payroll');
+    assert.equal(await elle.evaluate((r) => r.classList.contains('theirs')), false, 'not faint');
+    assert.equal(await elle.locator('.sf-owner').innerText(), 'Elle');
+    assert.equal(await elle.locator('.sf-ring').isDisabled(), false);
+    // Three deletes, three Ctrl + Z's: all three come back, newest first.
+    await page.evaluate(() => document.activeElement?.blur());
+    for (const w of ['Elle: answer the nine', 'Elle: decide on the payroll', 'Pack the lantern']) {
+      await srow(page, w).hover();
+      await page.keyboard.press('Delete');
+      await page.waitForFunction((t) => ![...document.querySelectorAll('#plan-sheet .sf-tx')].some((x) => x.textContent.startsWith(t)), w);
+    }
+    for (const id of ['e_1', 'e_2', 'e_3']) assert.ok((await get(page, id)).fields.trashed, `${id} in the Trash`);
+    await page.mouse.move(5, 5);
+    for (let n = 0; n < 3; n += 1) { await page.keyboard.press('Control+z'); await sleep(500); }
+    await page.waitForFunction(() => ['Elle: answer the nine', 'Elle: decide on the payroll', 'Pack the lantern'].every((t) => [...document.querySelectorAll('#plan-sheet .sf-tx')].some((x) => x.textContent.startsWith(t))));
+    for (const id of ['e_1', 'e_2', 'e_3']) assert.ok(!(await get(page, id)).fields.trashed, `${id} back`);
+    // Make it mine, from the line menu.
+    await srow(page, 'Elle: answer the nine').click({ button: 'right' });
+    await page.locator('.pop-menu .pop-item', { hasText: 'Make it mine' }).click();
+    await page.waitForFunction(() => !document.querySelector('#plan-sheet .sf-owner') || [...document.querySelectorAll('#plan-sheet .sf-owner')].length === 1);
+    assert.equal((await get(page, 'e_1')).fields.task.owner ?? null, null);
+    await page.locator('.sf-path button').first().click();
+    assert.deepEqual(page.errors, []);
+  });
+
   await check('One column: the days as a list on top, the shelf under them', async () => {
     await page.locator('[data-act="one-column"]').click();
     await settle(page);

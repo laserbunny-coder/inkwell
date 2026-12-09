@@ -34,7 +34,7 @@ import { children, getEntry, putEntries, isTrashed } from './db.js';
 import { entry, newId, tagsIn } from './model.js';
 import { trash, restore } from './trash.js';
 import { GAP, bySort } from './order.js';
-import { stepsPage, taskOf, looseWord, spanOf, dateOf, plainLine, addTask, savePlanSettings, addDays, weekOf } from './tasks.js';
+import { stepsPage, taskOf, looseWord, spanOf, dateOf, plainLine, addTask, savePlanSettings, addDays, weekOf, boardTheirs, ownerOf, setTask } from './tasks.js';
 
 const hover = media('mouse');
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
@@ -166,7 +166,7 @@ export class StepShelf {
   node(id) { return this.nodes.get(id) || null; }
   item(id) { return this.plan.item(id); }
   task(n) { return this.item(n.id)?.task || taskOf(n.row); }
-  theirs(n) { const t = this.task(n); return !!(t?.owner && t.owner !== 'me'); }
+  theirs(n) { return n.kind === 'line' && boardTheirs(n.row, this.task(n)); }
   path() { const out = []; for (let n = this.node(this.zoom); n; n = n.parent) out.unshift(n); return out; }
   // The project a line is in, and the area that holds it.
   worldOf(n) { for (let x = n; x; x = x.parent) if (x.kind === 'world') return x; return null; }
@@ -350,7 +350,7 @@ export class StepShelf {
       const ring = make('button', 'sf-ring');
       ring.type = 'button';
       ring.dataset.sf = 'tick';
-      ring.setAttribute('aria-label', this.theirs(n) ? 'Nate’s step: he ticks it' : 'Done');
+      ring.setAttribute('aria-label', this.theirs(n) ? `${ownerOf(this.task(n))}’s step: they tick it on the HQ board` : 'Done');
       if (this.theirs(n)) ring.disabled = true;
       parts.push(ring);
     } else if (n.kind === 'line') parts.push(make('span', 'sf-nob'));
@@ -362,6 +362,8 @@ export class StepShelf {
     parts.push(tx);
     const meta = make('span', 'sf-meta');
     if (n.crumb) meta.append(make('span', 'sf-crumb', n.crumb));
+    // A step marked for someone else (Elle) says whose; it's still his to change.
+    if (n.kind === 'line' && ownerOf(this.task(n))) { const o = make('span', 'sf-owner', ownerOf(this.task(n))); o.title = this.theirs(n) ? 'Theirs, on the Acro HQ board' : `Marked for ${ownerOf(this.task(n))}`; meta.append(o); }
     if (n.kind !== 'line' || n.kids.length) {
       const c = this.counts(n);
       if (c.open) { const s = make('span', 'sf-n', String(c.open)); if (c.on) s.append(document.createTextNode(' · '), make('b', '', `${c.on} on a day`)); meta.append(s); }
@@ -833,7 +835,7 @@ export class StepShelf {
   }
 
   async remove(n) {
-    if (this.theirs(n)) { this.plan.hooks.toast?.('That’s Nate’s step: it stays on the board for him'); return; }
+    if (this.theirs(n)) { this.plan.hooks.toast?.(`That’s ${ownerOf(this.task(n))}’s step: it stays on the HQ board for them`); return; }
     if (n.kind === 'line' && n.step && this.item(n.id)) {
       // From its words (Ctrl + Shift + Backspace) the caret goes up a line; from the mouse or a menu it stays out of text.
       const typingIn = !!document.activeElement?.closest?.(`[data-sid="${CSS.escape(n.id)}"]`)?.isContentEditable || document.activeElement?.dataset?.ed === n.id;
@@ -861,17 +863,17 @@ export class StepShelf {
   // ---------- undo ----------
 
   // rows: copies to put back as they were (or run: a way back of its own).
-  pushUndo(rows, run = null) {
-    this.plan.lastUndo = run || (async () => {
+  pushUndo(rows, run = null) { this.plan.lastUndo = run || this.wayBack(rows); }
+  wayBack(rows) {
+    return async () => {
       const now = Date.now();
       const back = rows.filter(Boolean).map((r) => ({ ...r, updated_at: now }));
       await putEntries(back);
       await this.plan.wrote(back);
-    });
+    };
   }
   undoable(text, rows) {
-    this.pushUndo(rows);
-    const run = this.plan.lastUndo;
+    const run = this.wayBack(rows);
     this.plan.hooks.toast?.(text, { label: 'Undo', run: async () => { await run(); this.plan.hooks.toast?.('Put back as it was'); } });
   }
 
@@ -913,7 +915,7 @@ export class StepShelf {
   whenMenu(id, anchor) {
     const n = this.node(id);
     if (!n || n.kind !== 'line') return;
-    if (this.theirs(n)) { this.plan.hooks.toast?.('That’s Nate’s step: it stays as he has it'); return; }
+    if (this.theirs(n)) { this.plan.hooks.toast?.(`That’s ${ownerOf(this.task(n))}’s step: it stays as they have it`); return; }
     const t = this.task(n);
     const today = this.plan.today;
     const tomorrow = addDays(today, 1);
@@ -972,6 +974,7 @@ export class StepShelf {
       }
       items.push('sep', { label: 'Open', keys: 'Ctrl + click', run: open });
       if (!theirs && plainLine(n.row)) items.push({ label: 'Rename', run: rename });
+      if (!theirs && ownerOf(this.task(n))) items.push({ label: 'Make it mine', run: async () => { const was = structuredClone(await getEntry(n.id)); await this.plan.wrote(await setTask(n.id, { owner: null })); this.undoable('Yours now', [was]); } });
       if (!theirs) items.push({ label: 'Delete', danger: true, keys: 'Ctrl + Shift + Backspace', run: () => this.remove(n) });
     } else if (n.kind === 'world') {
       items.push({ label: 'New step in it', run: () => this.addStep(n.id) }, { label: 'New project below', run: () => this.addProject(n.parent?.id, n) });
