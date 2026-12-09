@@ -440,6 +440,42 @@ try {
     assert.deepEqual(page.errors, []);
   });
 
+  // ---------- Part 4: everything zooms ----------
+  await check('Zoom: a day’s header opens that day; the month’s name opens Month; its week opens Week', async () => {
+    await go(page, { view: 'plan', tab: 'week' });
+    await page.waitForSelector('#plan-sheet .pw-week');
+    await settle(page);
+    await page.locator(`#plan-sheet .pw-day[data-day="${OTHER}"] .pw-h`).click();
+    await page.waitForFunction((d) => history.state?.day === d || document.querySelector('#plan-sheet')?.dataset.tab === 'day', OTHER);
+    await page.keyboard.press('Alt+ArrowLeft');
+    await page.waitForFunction(() => history.state?.tab === 'week');
+    await page.waitForSelector('#plan-sheet .pw-month');
+    await settle(page);
+    await page.locator('#plan-sheet .pw-month').click();
+    await page.waitForFunction(() => history.state?.tab === 'ahead');
+    await page.waitForSelector('#plan-sheet .pm-grid');
+    await settle(page);
+    const wk = await page.locator('#plan-sheet .pm-wk').nth(2).getAttribute('data-week');
+    await page.locator('#plan-sheet .pm-wk').nth(2).click();
+    await page.waitForFunction((w) => history.state?.tab === 'week' && (history.state?.week === w || !history.state?.week), wk);
+    await page.waitForSelector('#plan-sheet .pw-week');
+    await settle(page);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await check('Zoom: Ctrl + click on an area in the shelf opens it in the Library', async () => {
+    await page.evaluate(() => localStorage.removeItem('ssZoom'));
+    await go(page, { view: 'plan', tab: 'week' });
+    await page.waitForSelector('#plan-sheet .sf-cols');
+    await settle(page);
+    await page.locator('#plan-sheet .sf-ch', { hasText: 'Business' }).locator('.sf-zn').click({ modifiers: ['Control'] });
+    await page.waitForFunction(() => history.state?.view === 'library' && history.state?.area === 'area-business');
+    assert.deepEqual(page.errors, []);
+    await go(page, { view: 'plan', tab: 'week' });
+    await page.waitForSelector('#plan-sheet .pw-week');
+    await settle(page);
+  });
+
   // ---------- the phone ----------
   const phone = await open(undefined, { ...devices['Galaxy S9+'] });
   await check('Phone: split screen, a step held and slid up turns the week into strips', async () => {

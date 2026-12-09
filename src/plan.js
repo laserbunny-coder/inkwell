@@ -1635,8 +1635,8 @@ export class Plan {
   // home, a line where it's written (zoomed in on the Steps page).
   openShelf(n) {
     if (!n) return;
-    if (n.kind === 'area') return this.hooks.go({ view: 'library', area: n.id });
-    if (n.kind === 'world') return this.hooks.go({ view: 'world', id: n.id });
+    if (n.kind === 'area') return zoomTo({ place: { view: 'library', area: n.id }, way: 'in' });
+    if (n.kind === 'world') return zoomTo({ place: { view: 'world', id: n.id }, way: 'in' });
     if (n.kind === 'line') return this.hooks.openEntry(n.id);
   }
 
