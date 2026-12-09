@@ -212,6 +212,9 @@ try {
   // was no quick way to start a line that isn't journal. A tap or click on the
   // empty space below the lines starts a new top-level line there.
   const tapBelow = async (pg, how) => {
+    // Wait out the page-turn animation: until it ends, the page under the
+    // point is still sliding in, and a slow machine clicks the bare window.
+    await pg.waitForFunction(() => { const r = document.querySelector('#outline-editor .ProseMirror').getBoundingClientRect(); return !!document.elementFromPoint(r.left + 40, Math.min(r.bottom + 60, innerHeight - 30))?.closest('.notebook') && !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.target?.matches?.('body > main > *')); }, null, { timeout: 10000 });
     const box = await pg.evaluate(() => { const r = document.querySelector('#outline-editor .ProseMirror').getBoundingClientRect(); return { x: r.left + 40, y: Math.min(r.bottom + 60, innerHeight - 30) }; });
     if (how === 'tap') await pg.touchscreen.tap(box.x, box.y); else await pg.mouse.click(box.x, box.y);
     // The caret sits on an empty top-level line before anything is typed.
