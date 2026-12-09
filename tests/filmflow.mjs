@@ -437,6 +437,9 @@ try {
     await openDay();
     await until(() => document.querySelectorAll('.pd-run-row').length === 4); // the pickup shot came over too
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scroll');
+    // The phone may draw the rows again once it has caught up: wait for the tick itself.
+    await p.locator('.pd-run-row[data-shot="sh_b"] .pd-run-tick').waitFor();
+    await sleep(300);
     const t = await p.locator('.pd-run-row[data-shot="sh_b"] .pd-run-tick').boundingBox();
     assert.ok(t.width >= 44 && t.height >= 44, 'tick at least 44 px');
     assert.ok(t.x + t.width <= 390, 'tick on the screen');
