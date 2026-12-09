@@ -8,6 +8,7 @@
 // cell shows dots, and a tap goes into that day.
 // No new data: day, span week and span month, as Plan writes them.
 import { make } from './dom.js';
+import { topStrips, laneMap, rowLanes } from './dayblocks.js';
 import { media } from './device.js';
 import { addDays, dateOf, isoOf, spanOf, weekOf, weekPlan } from './tasks.js';
 
@@ -65,8 +66,13 @@ export function drawMonth(plan) {
   const names = make('div', 'pm-names');
   for (const d of weekOf(weeks[0].w)) names.append(make('span', '', long(d, { weekday: 'short' })));
   grid.append(names);
+  const blocks = plan.blocks || [];
+  const lanes = laneMap(blocks);
   for (const wk of weeks) {
     const row = make('div', 'pm-row');
+    const rs = wk.days[0].iso;
+    const re = wk.days[6].iso;
+    const nl = blocks.length ? rowLanes(blocks, rs, re, lanes) : 0;
     const no = make('button', 'pm-wk');
     no.type = 'button';
     no.dataset.act = 'to-week';
@@ -83,6 +89,9 @@ export function drawMonth(plan) {
       h.dataset.act = 'open-day';
       h.title = `Open ${long(d.iso, { weekday: 'long', month: 'long', day: 'numeric' })}`;
       h.append(make('b', '', String(dateOf(d.iso).getDate())));
+      // Blocked-out days: a strip with the name across the top of the days.
+      const strips = nl ? topStrips(blocks, d.iso, rs, re, 0) : null;
+      if (strips) cell.append(strips);
       cell.append(h);
       const lines = [...d.open, ...d.done];
       const l = make('div', 'pw-list');
@@ -96,9 +105,10 @@ export function drawMonth(plan) {
         for (const i of lines) { const c = plan.chip(i, { small: true }); c.classList.add('pm-hid'); l.append(c); }
         cell.dataset.act = 'open-day';
       } else {
-        lines.forEach((i, k) => { const c = plan.chip(i, { small: true }); if (k >= SHOW) c.classList.add('pm-hid'); l.append(c); });
-        if (lines.length > SHOW) {
-          const more = make('button', 'pm-more', `+${lines.length - SHOW} more`);
+        const show = Math.max(1, SHOW - nl); // a chip fewer a lane of blocks
+        lines.forEach((i, k) => { const c = plan.chip(i, { small: true }); if (k >= show) c.classList.add('pm-hid'); l.append(c); });
+        if (lines.length > show) {
+          const more = make('button', 'pm-more', `+${lines.length - show} more`);
           more.type = 'button';
           more.dataset.act = 'open-day';
           more.title = 'Open this day';

@@ -18,6 +18,7 @@ import { media, isTouch } from './device.js';
 import { make } from './dom.js';
 import { Now } from './now.js';
 import { drawYear, setYearFace } from './year.js';
+import { loadBlocks, blockBox, BlockGestures, topStrips } from './dayblocks.js';
 import { drawMonth, monthStep } from './month.js';
 import { isLight, lineName } from './firstlight.js';
 import { isTraining } from './training.js';
@@ -161,6 +162,7 @@ export class Plan {
     box.before(this.phoneSw);
     this.now = new Now(this);
     this.zpick = new Pick(this);
+    this.blockGestures = new BlockGestures(this);
     this.shelf = new Shelf(this);
     rulerDrops(this, Plan);
   }
@@ -227,7 +229,8 @@ export class Plan {
     }
     if (!this.dayShown && !this.pageShown && !this.stepsShown) return;
     const turn = (this.turn = (this.turn || 0) + 1);
-    const [items, settings, areaList] = await Promise.all([loadTasks(undefined, { withAway: this.stepsShown && !this.dayShown && !this.pageShown }), planSettings(), this.pageShown && ['week', 'ahead', 'year'].includes(this.tab) ? areas() : null]);
+    const cal3 = this.pageShown && ['week', 'ahead', 'year'].includes(this.tab);
+    const [items, settings, areaList, blocks] = await Promise.all([loadTasks(undefined, { withAway: this.stepsShown && !this.dayShown && !this.pageShown }), planSettings(), cal3 ? areas() : null, cal3 ? loadBlocks() : null]);
     if (turn !== this.turn) return;
     // Lines that come by themselves each day (Training, Part 6): once made, look again.
     if (this.hooks.daily && !this.dailying) {
@@ -243,6 +246,7 @@ export class Plan {
     this.targets = settings.areas;
     this.parts = settings.parts;
     if (areaList) this.areaList = areaList;
+    if (blocks) this.blocks = blocks;
     // The steps shelf under Week and Month reads its areas and outlines.
     if (this.pageShown && ['week', 'ahead', 'year'].includes(this.tab)) {
       this.stepShelf ||= new StepShelf(this);
@@ -274,6 +278,7 @@ export class Plan {
       this.flashNext = null;
       requestAnimationFrame(() => this.jumpTo(f.day, f.id));
     }
+    if (this.tab === 'year') this.blockGestures?.paint();
     this.zpick?.paint();
     this.shelf?.draw();
     this.lines?.sweep();
@@ -1491,6 +1496,9 @@ export class Plan {
       const open = d.open.filter((i) => !i.ghost).length;
       h.append(make('b', '', `${dateOf(d.iso).getDate()} ${long(d.iso, { month: 'short' })}`), make('span', 'pw-dn', d.today ? 'Today' : long(d.iso, { weekday: 'short' })), make('small', 'pw-n', open ? String(open) : ''));
       col.append(h);
+      // Blocked-out days: a strip with the name under the day's header.
+      const strips = this.blocks?.length ? (one ? topStrips(this.blocks, d.iso, d.iso, d.iso, 0) : topStrips(this.blocks, d.iso, first, w.days[6].iso, 14)) : null;
+      if (strips) col.append(strips);
       for (const e of this.cal.filter((x) => x.day === d.iso)) col.append(this.eventLine(e, 'pw-ev'));
       const l = list(d.iso);
       // Done ones sit at their place in the day's order, among the open ones.
@@ -1770,6 +1778,9 @@ export class Plan {
     if (act === 'year-now') return this.hooks.go({ view: 'plan', tab: 'year' });
     if (act === 'yr-face') { setYearFace(el.dataset.face); return this.redraw(); }
     if (act === 'yr-day') return this.jumpTo(el.dataset.day);
+    // Blocked-out days (Year Part 2): a strip or a legend pill opens its box; the button picks days.
+    if (act === 'block') { const b = (this.blocks || []).find((x) => x.id === el.dataset.block); if (b) { const r = el.getBoundingClientRect(); blockBox(this, b, { x: r.left, y: r.bottom + 6 }); } return; }
+    if (act === 'yr-blockb') { this.blockGestures?.toggle(); return; }
     if (act === 'one-column') { try { localStorage.setItem('planOneCol', this.oneColumn() ? '0' : '1'); } catch { /* no storage */ } return this.redraw(); }
     // Everything zooms (Part 4): the month's name opens Month, the week's number that Week.
     if (act === 'to-month') { const m = el.dataset.month; return zoomTo({ place: { view: 'plan', tab: 'ahead', ...(m === this.today.slice(0, 7) ? {} : { week: `${m}-01` }) }, way: this.tab === 'year' ? 'in' : 'out' }); }
