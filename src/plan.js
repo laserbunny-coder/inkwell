@@ -8,7 +8,7 @@
 import { doubleTaps } from './doubletap.js';
 import { popMenu, askText } from './menu.js';
 import { trash, restore } from './trash.js';
-import { groupWord, loadTasks, dayPlan, weekPlan, planSettings, savePlanSettings, setTask, unTask, tickTask, tookTask, startTimer, stopTimer, addTask, renameTask, arrange, arrangeCarried, weave, plainLine, timed, span, hours, isoOf, addDays, dateOf, weekOf, dayWord, TASKS_PAGE, stepsPage, stepsHome, moveTask, isStretch, stretchWord, isRepeat, repeatWord, readDays, parseAdd, history, occItem, setRepeat, skipTask, rollTicked, dow, setWhen, whenSnap, whenBack, rankAll, horizon, whenHeadings, whenOf, whenWord, spanOf, taskOf, weekNumber, weekStart, setWeekStart } from './tasks.js';
+import { groupWord, loadTasks, dayPlan, weekPlan, planSettings, savePlanSettings, setTask, unTask, tickTask, tookTask, startTimer, stopTimer, addTask, renameTask, arrange, arrangeCarried, weave, plainLine, timed, span, hours, isoOf, addDays, dateOf, weekOf, dayWord, TASKS_PAGE, boardTheirs, ownerOf, stepsPage, stepsHome, moveTask, isStretch, stretchWord, isRepeat, repeatWord, readDays, parseAdd, history, occItem, setRepeat, skipTask, rollTicked, dow, setWhen, whenSnap, whenBack, rankAll, horizon, whenHeadings, whenOf, whenWord, spanOf, taskOf, weekNumber, weekStart, setWeekStart } from './tasks.js';
 import { pickWhen, currentChoice } from './when.js';
 import { areas } from './library.js';
 import { clockWord } from './calendar.js';
@@ -143,19 +143,18 @@ export class Plan {
     }, true);
     // Ctrl + Z on Week and Month (out of text): the last change made here goes back.
     document.addEventListener('keydown', (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || !this.lastUndo) return;
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || !this.undos.length) return;
       if (!this.pageShown || !['week', 'ahead', 'year'].includes(this.tab)) return;
       const a = document.activeElement;
       if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
       if (document.querySelector('.pop-menu, .ask-backdrop')) return;
       e.preventDefault();
-      const run = this.lastUndo;
-      this.lastUndo = null;
-      run();
+      this.undos.pop()();
     });
-    // Every Undo offered on a toast is also Ctrl + Z's.
+    // Every Undo offered on a toast is also Ctrl + Z's, newest first, back
+    // through the last 50 (twenty deletes, twenty Ctrl + Z's).
     const said = hooks.toast;
-    if (said) hooks.toast = (text, act, ...rest) => { if (act?.label === 'Undo' && act.run) this.lastUndo = act.run; return said(text, act, ...rest); };
+    if (said) hooks.toast = (text, act, ...rest) => said(text, act?.label === 'Undo' && act.run ? { ...act, run: this.addUndo(act.run) } : act, ...rest);
     // On a phone: Page, Plan, When, Week, Ahead, in one row above the day.
     this.phoneSw = make('nav', 'tp-switch');
     this.phoneSw.hidden = true;
@@ -848,7 +847,7 @@ export class Plan {
     else if (act === 'when') return this.pickWhenFor(ids, { anchor: el });
     else if (act === 'off') await this.applyWhen(ids, null, '');
     else if (act === 'done') {
-      const list = ids.map((x) => this.item(x)).filter((i) => i && !i.ghost && !i.occ && !(i.task.owner && i.task.owner !== 'me'));
+      const list = ids.map((x) => this.item(x)).filter((i) => i && !i.ghost && !i.occ && !boardTheirs(i.row, i.task));
       const rows = [];
       for (const i of list) rows.push(await tickTask(i.row.id, true, Date.now()));
       this.unselect();
@@ -1283,14 +1282,14 @@ export class Plan {
       const r = await getEntry(id);
       const t = taskOf(r);
       if (!r || r.deleted) continue;
-      if (t?.owner && t.owner !== 'me') { theirs += 1; continue; }
+      if (boardTheirs(r, t)) { theirs = ownerOf(t); continue; }
       // A done one shows on the day it was done, so it moves from day to day only.
       if (r.fields?.done && !when?.day) { dayOnly += 1; continue; }
       list.push(id);
       was.set(id, t);
     }
     if (!list.length) {
-      if (theirs) this.hooks.toast?.('That’s Nate’s task: it stays as he has it');
+      if (theirs) this.hooks.toast?.(`That’s ${theirs}’s task on the HQ board: it stays as they have it`);
       else if (dayOnly) { this.hooks.toast?.('A done task stays on a day: move it to another day, or untick it first'); await this.refresh(); }
       return [];
     }
@@ -1691,7 +1690,7 @@ export class Plan {
   // hover; faint all the time on a phone) to take it off its day.
   chip(i, { small = false } = {}) {
     const done = !!i.row.fields?.done;
-    const theirs = !!(i.task.owner && i.task.owner !== 'me');
+    const theirs = boardTheirs(i.row, i.task);
     const b = make('div', `pw-task${done ? ' done' : ''}${i.task.run ? ' timing' : ''}${i.ghost ? ' ghost' : ''}${i.task.habit ? ' habit' : ''}${i.carried ? ' carried' : ''}${theirs ? ' theirs' : ''}`);
     b.dataset.task = i.row.id;
     b.tabIndex = 0;
@@ -1941,16 +1940,38 @@ export class Plan {
     this.pickBar();
   }
 
+  // The Undo stack: each change made here can be taken back, newest first.
+  // A way back runs once (from the toast or Ctrl + Z, whichever comes first).
+  get undos() { return (this._undos ||= []); }
+  addUndo(run) {
+    const top = this.undos.at(-1);
+    if (top?.inner === run) return top;
+    let ran = false;
+    const f = async () => {
+      if (ran) return;
+      ran = true;
+      const at = this.undos.indexOf(f);
+      if (at >= 0) this.undos.splice(at, 1);
+      return run();
+    };
+    f.inner = run;
+    this.undos.push(f);
+    if (this.undos.length > 50) this.undos.shift();
+    return f;
+  }
+  get lastUndo() { return this.undos.at(-1) || null; }
+  set lastUndo(run) { if (run) this.addUndo(run); }
+
   // Nate's tasks are his to finish or remove on the board; a repeat's single day isn't a line.
-  canRemove(i) { return !!i && !i.ghost && !i.occ && !(i.task?.owner && i.task.owner !== 'me'); }
+  canRemove(i) { return !!i && !i.ghost && !i.occ && !boardTheirs(i.row, i.task); }
 
   // Delete: the real line and everything under it go to the Trash, wherever
   // it's written, with Undo (the toast, or Ctrl + Z here). Only a task kept in
   // step with the Acro HQ board asks first, since the board keeps its own.
   async remove(items) {
-    const theirs = items.filter((i) => i?.task?.owner && i.task.owner !== 'me');
+    const theirs = items.filter((i) => i && boardTheirs(i.row, i.task));
     const list = items.filter((i) => this.canRemove(i));
-    if (theirs.length && !list.length) { this.hooks.toast?.('That’s Nate’s task: it stays on the board for him'); return false; }
+    if (theirs.length && !list.length) { this.hooks.toast?.(`That’s ${ownerOf(theirs[0].task)}’s task: it stays on the HQ board for them`); return false; }
     if (!list.length) return false;
     // A task on the Acro HQ board comes off the board too (a minute or so later, so Undo still has time).
     const onBoard = list.filter((i) => i.row.fields?.hq).length;
@@ -1971,14 +1992,14 @@ export class Plan {
     const under = lines ? ` and ${lines === 1 ? 'the line' : `${lines} lines`} under it` : '';
     const board = onBoard ? (gone.length === 1 ? ', and from the HQ board' : ` (${onBoard === gone.length ? 'from the HQ board too' : `${onBoard} from the HQ board too`})`) : '';
     const said = gone.length === 1 ? `Deleted “${one.text}”${under}${one.from ? `, from ${one.from}` : ''}${board}` : `Deleted ${gone.length} tasks${board}${theirs.length ? ` (Nate’s ${theirs.length === 1 ? 'one stays' : 'stay'})` : ''}`;
-    this.hooks.toast?.(said, { label: 'Undo', run: () => this.undoRemove() });
+    const ids = this.lastGone;
+    this.hooks.toast?.(said, { label: 'Undo', run: () => this.undoRemove(ids) });
     return true;
   }
 
-  async undoRemove() {
-    const ids = this.lastGone;
+  async undoRemove(ids = this.lastGone) {
     if (!ids?.length) return;
-    this.lastGone = null;
+    if (ids === this.lastGone) this.lastGone = null;
     for (const id of ids) await restore(id);
     await this.wrote(await Promise.all(ids.map((id) => getEntry(id))));
     this.hooks.toast?.(ids.length === 1 ? 'It’s back' : `${ids.length} tasks are back`);
@@ -2112,9 +2133,9 @@ export class Plan {
     }
     if (e.key === 'Escape' && (this.sel?.size || this.picking) && !e.target.closest?.('input')) { if (this.picking) this.stopPicking(); else this.unselect(); return; }
     // Ctrl + Z right after a delete here brings it back.
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && this.lastGone && !e.target.closest?.('input, textarea, [contenteditable="true"]')) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && this.undos.length && !['week', 'ahead', 'year'].includes(this.tab) && !e.target.closest?.('input, textarea, [contenteditable="true"]')) {
       e.preventDefault();
-      this.undoRemove();
+      this.undos.pop()();
       return;
     }
     const input = e.target.closest?.('input[data-add]');

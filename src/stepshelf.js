@@ -34,7 +34,7 @@ import { children, getEntry, putEntries, isTrashed } from './db.js';
 import { entry, newId, tagsIn } from './model.js';
 import { trash, restore } from './trash.js';
 import { GAP, bySort } from './order.js';
-import { stepsPage, taskOf, looseWord, spanOf, dateOf, plainLine, addTask, savePlanSettings, addDays, weekOf } from './tasks.js';
+import { stepsPage, taskOf, looseWord, spanOf, dateOf, plainLine, addTask, savePlanSettings, addDays, weekOf, boardTheirs, ownerOf, setTask } from './tasks.js';
 
 const hover = media('mouse');
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
@@ -51,6 +51,10 @@ export const shelfZoom = () => read('ssZoom', ROOT) || ROOT;
 const setZoom = (id) => write('ssZoom', id || ROOT);
 export const hideOnDay = () => read('ssHide', false) === true;
 const setHide = (on) => write('ssHide', !!on);
+// Nate's steps (his on the Acro HQ board) are left out unless asked for (Dec 2026, Michael:
+// "I don't want tasks in here that I can't schedule or change").
+export const showTheirs = () => read('ssTheirs', false) === true;
+const setTheirs = (on) => write('ssTheirs', !!on);
 // Folded or open, by id: projects and areas start folded, groups open.
 const foldMap = () => read('ssFold', {});
 const setFold = (id, open) => { const m = foldMap(); m[id] = !!open; const keys = Object.keys(m); if (keys.length > 800) delete m[keys[0]]; write('ssFold', m); };
@@ -166,7 +170,7 @@ export class StepShelf {
   node(id) { return this.nodes.get(id) || null; }
   item(id) { return this.plan.item(id); }
   task(n) { return this.item(n.id)?.task || taskOf(n.row); }
-  theirs(n) { const t = this.task(n); return !!(t?.owner && t.owner !== 'me'); }
+  theirs(n) { return n.kind === 'line' && boardTheirs(n.row, this.task(n)); }
   path() { const out = []; for (let n = this.node(this.zoom); n; n = n.parent) out.unshift(n); return out; }
   // The project a line is in, and the area that holds it.
   worldOf(n) { for (let x = n; x; x = x.parent) if (x.kind === 'world') return x; return null; }
@@ -183,6 +187,7 @@ export class StepShelf {
     let on = 0;
     const walk = (list) => {
       for (const k of list) {
+        if (!showTheirs() && this.theirs(k)) continue;
         if (k.kind === 'line' && k.step && !isDone(k.row)) { open += 1; if (this.task(k)?.day) on += 1; }
         walk(k.kids);
       }
@@ -214,6 +219,18 @@ export class StepShelf {
     box2.checked = hideOnDay();
     box2.addEventListener('change', () => { setHide(box2.checked); this.calm(); this.plan.redraw(); });
     hide.append(box2, document.createTextNode(' Hide steps already on a day'));
+    // Only when there are some: a switch to show Nate's steps too.
+    const nTheirs = this.theirsCount();
+    let them = null;
+    if (nTheirs) {
+      them = make('label', 'sf-hide sf-them');
+      const box3 = make('input');
+      box3.type = 'checkbox';
+      box3.checked = showTheirs();
+      box3.addEventListener('change', () => { setTheirs(box3.checked); this.calm(); this.plan.redraw(); });
+      them.title = 'Steps that are Nate’s on the Acro HQ board: he schedules and ticks them';
+      them.append(box3, document.createTextNode(` Show Nate’s steps (${nTheirs})`));
+    }
     bar.append(crumbs, make('span', 'sf-sp'));
     const late = this.lateSteps();
     if (late.length) {
@@ -223,7 +240,7 @@ export class StepShelf {
       lb.title = 'Steps put on a day that has passed and never done: move them, take them off, or delete them';
       bar.append(lb);
     }
-    bar.append(hide);
+    bar.append(...(them ? [them] : []), hide);
     const cols = make('div', 'sf-cols');
     for (const c of this.columns()) cols.append(this.column(c));
     if (this.zoom === ROOT) {
@@ -299,6 +316,7 @@ export class StepShelf {
   }
 
   hidden(n) {
+    if (!showTheirs() && this.theirs(n)) return true;
     if (!hideOnDay() || n.kind !== 'line' || !n.step || n.kids.length) return false;
     const t = this.task(n);
     return !!(t?.day || spanOf(t));
@@ -350,7 +368,7 @@ export class StepShelf {
       const ring = make('button', 'sf-ring');
       ring.type = 'button';
       ring.dataset.sf = 'tick';
-      ring.setAttribute('aria-label', this.theirs(n) ? 'Nate’s step: he ticks it' : 'Done');
+      ring.setAttribute('aria-label', this.theirs(n) ? `${ownerOf(this.task(n))}’s step: they tick it on the HQ board` : 'Done');
       if (this.theirs(n)) ring.disabled = true;
       parts.push(ring);
     } else if (n.kind === 'line') parts.push(make('span', 'sf-nob'));
@@ -362,6 +380,8 @@ export class StepShelf {
     parts.push(tx);
     const meta = make('span', 'sf-meta');
     if (n.crumb) meta.append(make('span', 'sf-crumb', n.crumb));
+    // A step marked for someone else (Elle) says whose; it's still his to change.
+    if (n.kind === 'line' && ownerOf(this.task(n))) { const o = make('span', 'sf-owner', ownerOf(this.task(n))); o.title = this.theirs(n) ? 'Theirs, on the Acro HQ board' : `Marked for ${ownerOf(this.task(n))}`; meta.append(o); }
     if (n.kind !== 'line' || n.kids.length) {
       const c = this.counts(n);
       if (c.open) { const s = make('span', 'sf-n', String(c.open)); if (c.on) s.append(document.createTextNode(' · '), make('b', '', `${c.on} on a day`)); meta.append(s); }
@@ -833,7 +853,7 @@ export class StepShelf {
   }
 
   async remove(n) {
-    if (this.theirs(n)) { this.plan.hooks.toast?.('That’s Nate’s step: it stays on the board for him'); return; }
+    if (this.theirs(n)) { this.plan.hooks.toast?.(`That’s ${ownerOf(this.task(n))}’s step: it stays on the HQ board for them`); return; }
     if (n.kind === 'line' && n.step && this.item(n.id)) {
       // From its words (Ctrl + Shift + Backspace) the caret goes up a line; from the mouse or a menu it stays out of text.
       const typingIn = !!document.activeElement?.closest?.(`[data-sid="${CSS.escape(n.id)}"]`)?.isContentEditable || document.activeElement?.dataset?.ed === n.id;
@@ -861,17 +881,17 @@ export class StepShelf {
   // ---------- undo ----------
 
   // rows: copies to put back as they were (or run: a way back of its own).
-  pushUndo(rows, run = null) {
-    this.plan.lastUndo = run || (async () => {
+  pushUndo(rows, run = null) { this.plan.lastUndo = run || this.wayBack(rows); }
+  wayBack(rows) {
+    return async () => {
       const now = Date.now();
       const back = rows.filter(Boolean).map((r) => ({ ...r, updated_at: now }));
       await putEntries(back);
       await this.plan.wrote(back);
-    });
+    };
   }
   undoable(text, rows) {
-    this.pushUndo(rows);
-    const run = this.plan.lastUndo;
+    const run = this.wayBack(rows);
     this.plan.hooks.toast?.(text, { label: 'Undo', run: async () => { await run(); this.plan.hooks.toast?.('Put back as it was'); } });
   }
 
@@ -885,6 +905,15 @@ export class StepShelf {
     if (!n || n.kind !== 'line' || this.theirs(n)) return false;
     this.remove(n);
     return true;
+  }
+
+  // Open steps of Nate's in what the shelf shows now.
+  theirsCount() {
+    let n = 0;
+    const walk = (list) => { for (const k of list) { if (k.kind === 'line' && !isDone(k.row) && this.theirs(k)) n += 1; else walk(k.kids); } };
+    const z = this.node(this.zoom) || this.root;
+    if (z) walk(z.kids);
+    return n;
   }
 
   // Open steps (in what the shelf shows now) on a day before today.
@@ -913,7 +942,7 @@ export class StepShelf {
   whenMenu(id, anchor) {
     const n = this.node(id);
     if (!n || n.kind !== 'line') return;
-    if (this.theirs(n)) { this.plan.hooks.toast?.('That’s Nate’s step: it stays as he has it'); return; }
+    if (this.theirs(n)) { this.plan.hooks.toast?.(`That’s ${ownerOf(this.task(n))}’s step: it stays as they have it`); return; }
     const t = this.task(n);
     const today = this.plan.today;
     const tomorrow = addDays(today, 1);
@@ -972,6 +1001,7 @@ export class StepShelf {
       }
       items.push('sep', { label: 'Open', keys: 'Ctrl + click', run: open });
       if (!theirs && plainLine(n.row)) items.push({ label: 'Rename', run: rename });
+      if (!theirs && ownerOf(this.task(n))) items.push({ label: 'Make it mine', run: async () => { const was = structuredClone(await getEntry(n.id)); await this.plan.wrote(await setTask(n.id, { owner: null })); this.undoable('Yours now', [was]); } });
       if (!theirs) items.push({ label: 'Delete', danger: true, keys: 'Ctrl + Shift + Backspace', run: () => this.remove(n) });
     } else if (n.kind === 'world') {
       items.push({ label: 'New step in it', run: () => this.addStep(n.id) }, { label: 'New project below', run: () => this.addProject(n.parent?.id, n) });
