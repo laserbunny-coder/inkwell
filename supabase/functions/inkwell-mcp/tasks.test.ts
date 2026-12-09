@@ -100,6 +100,15 @@ assert.ok(l.tasks.some((t: any) => t.text === "Film the class promo" && t.owner 
 // A week ahead: the habit on every day.
 l = await call("list_tasks", { from: addDays(TODAY, 1), to: addDays(TODAY, 7) });
 assert.equal(l.tasks.filter((t: any) => t.text === "Walk").length, 7);
+// Blocked-out days from the Year come with a day range (not ones in the Trash, not ones elsewhere).
+rows.push(
+  e("db-trip", "dayblock", null, { title: "Hawaii", fields: { from: addDays(TODAY, 3), to: addDays(TODAY, 9), label: "Hawaii", color: "#2E7D9A" } }),
+  e("db-gone", "dayblock", null, { title: "Old", fields: { from: addDays(TODAY, 2), to: addDays(TODAY, 4), label: "Old", color: "#2E7D9A", trashed: 1 } }),
+  e("db-far", "dayblock", null, { title: "Far", fields: { from: addDays(TODAY, 60), to: addDays(TODAY, 61), label: "Far", color: "#2E7D9A" } }),
+);
+l = await call("list_tasks", { from: addDays(TODAY, 1), to: addDays(TODAY, 7) });
+assert.deepEqual(l.blocked_out, [{ label: "Hawaii", from: addDays(TODAY, 3), to: addDays(TODAY, 9) }]);
+assert.equal((await call("list_tasks", { from: "today" })).blocked_out, undefined);
 
 // Add a task to a project: on its Steps page, at the end of the day's order, with notes and a link under it.
 const a = await call("add_task", { text: "Send the HQ invoice 20m", to: "wd-acro", day: "today", notes: ["From the HQ board"], link: "https://acro-hq.laserbunny.workers.dev/t/9" });

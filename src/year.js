@@ -13,6 +13,7 @@
 // strips to drop it on.
 // No new data: day, span month and span later, as Plan writes them.
 import { make } from './dom.js';
+import { yearBand, sayDates } from './dayblocks.js';
 import { addDays, dateOf, isoOf, isRepeat, spanOf, weekOf, weekNumber } from './tasks.js';
 
 const ym = (iso) => String(iso || '').slice(0, 7);
@@ -90,10 +91,29 @@ export function drawYear(plan) {
   }
   const bar = make('div', 'yr-bar');
   bar.append(seg);
+  // Blocked-out days (Part 2): the button (touch, or one day) and a pill a block.
+  const bb = make('button', 'yr-blockb ghost-btn', 'Block out days');
+  bb.type = 'button';
+  bb.dataset.act = 'yr-blockb';
+  bb.title = 'Pick the first day, then the last (on a computer you can also press on a day and drag across)';
+  bb.setAttribute('aria-pressed', 'false');
+  bar.append(bb);
+  const legend = make('div', 'yr-legend');
+  for (const b of (plan.blocks || []).filter((x) => x.from <= `${y}-12-31` && x.to >= `${y}-01-01`)) {
+    const k = make('button', 'bk-pill');
+    k.type = 'button';
+    k.dataset.act = 'block';
+    k.dataset.block = b.id;
+    k.style.setProperty('--bc', b.color);
+    k.append(make('i'), b.label, make('small', '', sayDates(b)));
+    legend.append(k);
+  }
+  bar.append(legend);
   head.querySelector('.pw-titles')?.append(bar);
 
   // A day's cell. rs/re: where its row starts and ends (for the blocks, Part 2).
-  const cell = (iso) => {
+  const blocks = (plan.blocks || []).filter((b) => b.from <= `${y}-12-31` && b.to >= `${y}-01-01`);
+  const cell = (iso, rs = iso, re = iso) => {
     const l = days.get(iso) || [];
     const d = dateOf(iso);
     const we = d.getDay() === 0 || d.getDay() === 6;
@@ -126,6 +146,7 @@ export function drawYear(plan) {
         c.append(pips);
       }
     }
+    if (blocks.length) yearBand(blocks, iso, rs, re, c);
     return c;
   };
   const blank = () => make('div', 'yd blank');
@@ -149,7 +170,7 @@ export function drawYear(plan) {
       if (looseWord(m)) name.append(make('small', '', looseWord(m)));
       body.append(name);
       const last = new Date(y, mi, 0).getDate();
-      for (let dd = 1; dd <= 31; dd++) body.append(dd <= last ? cell(`${m}-${pad(dd)}`) : blank());
+      for (let dd = 1; dd <= 31; dd++) body.append(dd <= last ? cell(`${m}-${pad(dd)}`, `${m}-01`, `${m}-${pad(last)}`) : blank());
     }
   } else if (face === 'weeks') {
     body = make('div', 'yr-weeks');
@@ -167,7 +188,9 @@ export function drawYear(plan) {
       no.title = 'Open this week';
       lab.append(no);
       body.append(lab);
-      for (const d of ds) body.append(d.slice(0, 4) === String(y) ? cell(d) : blank());
+      const rs = ds[0] < `${y}-01-01` ? `${y}-01-01` : ds[0];
+      const re = ds[6] > `${y}-12-31` ? `${y}-12-31` : ds[6];
+      for (const d of ds) body.append(d.slice(0, 4) === String(y) ? cell(d, rs, re) : blank());
     }
   } else {
     body = make('div', 'yr-wall');
@@ -183,7 +206,11 @@ export function drawYear(plan) {
       const g = make('div', 'yr-g');
       for (const n of names) g.append(make('span', 'yr-dn', n));
       const end = weekOf(`${m}-${pad(new Date(y, mi, 0).getDate())}`)[6];
-      for (let d = weekOf(`${m}-01`)[0]; d <= end; d = addDays(d, 1)) g.append(ym(d) === m ? cell(d) : blank());
+      const mEnd = `${m}-${pad(new Date(y, mi, 0).getDate())}`;
+      for (let d = weekOf(`${m}-01`)[0]; d <= end; d = addDays(d, 1)) {
+        const wk = weekOf(d);
+        g.append(ym(d) === m ? cell(d, wk[0] < `${m}-01` ? `${m}-01` : wk[0], wk[6] > mEnd ? mEnd : wk[6]) : blank());
+      }
       box.append(h, g);
       body.append(box);
     }

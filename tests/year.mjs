@@ -219,6 +219,99 @@ try {
     assert.deepEqual(page.errors, []);
   });
 
+  // ---------- blocked-out days ----------
+  const A = `${Y}-03-09`, B = `${Y}-03-20`, C = `${Y}-03-12`;
+  const blocks = async (p) => (await all(p)).filter((r) => r.kind === 'dayblock' && !r.deleted && !r.fields.trashed);
+  const centre = async (p, d) => { const b = await cell(p, d).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const sweep = async (p, d1, d2) => {
+    const [x1, y1] = await centre(p, d1);
+    const [x2, y2] = await centre(p, d2);
+    await p.mouse.move(x1, y1);
+    await p.mouse.down();
+    for (let k = 1; k <= 6; k++) await p.mouse.move(x1 + ((x2 - x1) * k) / 6, y1 + ((y2 - y1) * k) / 6);
+    await p.mouse.up();
+  };
+
+  await check('Blocks: press on a day and drag to another; name it, Enter saves; one band with its name, and a pill', async () => {
+    await yearView(page);
+    await page.mouse.move(5, 5);
+    await sweep(page, A, B);
+    await page.waitForSelector('.bk-pop .bk-name');
+    assert.match(await page.locator('.bk-pop .bk-when').innerText(), /Mar 9 – Mar 20/);
+    await page.keyboard.type('Hawaii');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(`#plan-sheet .yd.bkd[data-day="${A}"]`);
+    const r = await blocks(page);
+    assert.equal(r.length, 1);
+    assert.deepEqual([r[0].fields.from, r[0].fields.to, r[0].fields.label], [A, B, 'Hawaii']);
+    assert.equal(await page.locator('#plan-sheet .yd.bkd').count(), 12);
+    assert.equal(await cell(page, A).locator('.bl').innerText(), 'Hawaii');
+    assert.match(await page.locator('#plan-sheet .bk-pill').innerText(), /Hawaii/);
+    // A plain click on a day still opens its week (no box).
+    assert.equal(await page.locator('.bk-pop').count(), 0);
+  });
+
+  await check('Blocks: the button picks the first day then the last; a shorter block inside fills its days, the longer runs as a bar on top', async () => {
+    await page.locator('#plan-sheet .yr-blockb').click();
+    assert.match(await page.locator('#plan-sheet .yr-blockb').innerText(), /first day/);
+    await cell(page, C).click();
+    await page.waitForSelector('.bk-pop .bk-name');
+    await page.locator('.bk-pop .bk-name').fill('Shoot');
+    await page.locator('.bk-pop [data-b="ok"]').click();
+    await page.waitForFunction((d) => document.querySelector(`#plan-sheet .yd[data-day="${d}"] .bl`)?.textContent === 'Shoot', C);
+    assert.equal(await cell(page, C).locator('.ub').count(), 1, 'Hawaii as a thin bar');
+    assert.equal((await blocks(page)).length, 2);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/year-blocks.png` });
+  });
+
+  await check('Blocks: drag an end to another day; Undo puts it back', async () => {
+    const h = cell(page, B).locator('.bh.r');
+    const hb = await h.boundingBox();
+    const [x2, y2] = await centre(page, `${Y}-03-24`);
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    for (let k = 1; k <= 6; k++) await page.mouse.move(hb.x + ((x2 - hb.x) * k) / 6, hb.y + ((y2 - hb.y) * k) / 6);
+    await page.mouse.up();
+    await page.waitForFunction((d) => document.querySelector(`#plan-sheet .yd[data-day="${d}"]`)?.classList.contains('bkd'), `${Y}-03-24`);
+    assert.equal((await blocks(page)).find((b) => b.fields.label === 'Hawaii').fields.to, `${Y}-03-24`);
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction((d) => !document.querySelector(`#plan-sheet .yd[data-day="${d}"]`)?.classList.contains('bkd'), `${Y}-03-24`);
+  });
+
+  await check('Blocks: in Month and Week, a strip with the name across the top; a click opens its box', async () => {
+    await go(page, { view: 'plan', tab: 'ahead', week: `${Y}-03-01` });
+    await page.waitForSelector('#plan-sheet .pm-grid .tb');
+    assert.ok(await page.locator('#plan-sheet .pm-cell .tb span', { hasText: 'Hawaii' }).count() >= 2, 'one name a row');
+    assert.ok(await page.locator('#plan-sheet .pm-cell .tb span', { hasText: 'Shoot' }).count() >= 1);
+    if (SHOTS) { await sleep(900); await page.screenshot({ path: `${SHOTS}/month-blocks.png` }); }
+    await go(page, { view: 'plan', tab: 'week', week: C });
+    await page.waitForSelector('#plan-sheet .pw-day .tb');
+    assert.equal(await page.locator(`#plan-sheet .pw-day[data-day="${C}"] .tb`).count(), 2, 'two lanes');
+    if (SHOTS) { await sleep(900); await page.screenshot({ path: `${SHOTS}/week-blocks.png` }); }
+    await page.locator(`#plan-sheet .pw-day[data-day="${C}"] .tb[data-block]`).last().click();
+    await page.waitForSelector('.bk-pop');
+    assert.equal(await page.locator('.bk-pop .bk-name').inputValue(), 'Shoot');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.bk-pop').count(), 0);
+  });
+
+  await check('Blocks: the box changes From, and Remove takes it to the Trash with Undo', async () => {
+    await yearView(page);
+    await page.locator('#plan-sheet .bk-pill', { hasText: 'Shoot' }).click();
+    await page.waitForSelector('.bk-pop');
+    await page.locator('.bk-pop [data-d="from"]').fill(`${Y}-03-11`);
+    await page.locator('.bk-pop [data-b="ok"]').click();
+    await page.waitForFunction(async () => true);
+    await page.waitForFunction((d) => document.querySelector(`#plan-sheet .yd[data-day="${d}"] .bl`)?.textContent === 'Shoot', `${Y}-03-11`);
+    await page.locator('#plan-sheet .bk-pill', { hasText: 'Shoot' }).click();
+    await page.locator('.bk-pop [data-b="del"]').click();
+    await page.waitForFunction(() => ![...document.querySelectorAll('#plan-sheet .bk-pill')].some((x) => /Shoot/.test(x.textContent)));
+    assert.equal((await blocks(page)).length, 1);
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => [...document.querySelectorAll('#plan-sheet .bk-pill')].some((x) => /Shoot/.test(x.textContent)));
+    assert.deepEqual(page.errors, []);
+  });
+
   // ---------- the phone ----------
   const phone = await open(undefined, { ...devices['Galaxy S9+'] });
   await check('Phone: two months a row; a step held and slid up turns the year into month strips', async () => {
@@ -251,6 +344,20 @@ try {
     assert.equal(t.span?.kind, 'month');
     assert.equal(t.span.start.slice(0, 7), m);
     assert.equal(await phone.locator('.pw-planner.strips').count(), 0);
+    assert.deepEqual(phone.errors, []);
+  });
+  await check('Phone: Block out days, a tap on the first day and one on the last, then the box', async () => {
+    await yearView(phone);
+    await phone.locator('#plan-sheet .yr-blockb').tap();
+    await cell(phone, `${Y}-01-05`).scrollIntoViewIfNeeded();
+    await cell(phone, `${Y}-01-05`).tap();
+    await cell(phone, `${Y}-01-09`).tap();
+    await phone.waitForSelector('.bk-pop .bk-name');
+    await phone.locator('.bk-pop .bk-name').fill('Camp');
+    await phone.locator('.bk-pop [data-b="ok"]').tap();
+    await phone.waitForSelector(`#plan-sheet .yd.bkd[data-day="${Y}-01-07"]`);
+    if (SHOTS) await phone.screenshot({ path: `${SHOTS}/year-phone-blocks.png` });
+    assert.equal(await phone.evaluate(() => history.state?.tab), 'year', 'the taps picked days, not opened a week');
     assert.deepEqual(phone.errors, []);
   });
   await check('Phone: a tap on a day opens its week', async () => {

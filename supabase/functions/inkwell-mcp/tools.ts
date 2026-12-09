@@ -610,7 +610,7 @@ TOOLS.push(
   {
     name: "list_tasks",
     title: "List tasks",
-    description: "Lists tasks: each with its words, day, estimate, whether it's done (and when, how long it really took), how it repeats, where it lives, the project it's in, and an Inkwell link. With from and/or to, the tasks on those days (a repeating one on each day it comes round; carried-over ones from before today are on today). Done ones are left out unless include_done or done_since.",
+    description: "Lists tasks: each with its words, day, estimate, whether it's done (and when, how long it really took), how it repeats, where it lives, the project it's in, and an Inkwell link. With from and/or to, the tasks on those days (a repeating one on each day it comes round; carried-over ones from before today are on today). With from and/or to it also lists blocked_out: stretches of days the person blocked out on the Year (a trip, a shoot week), each with its label, from and to; plan around them. Done ones are left out unless include_done or done_since.",
     inputSchema: {
       type: "object",
       properties: {
@@ -2747,7 +2747,12 @@ async function listTasks(args: Record<string, unknown>, db: Db) {
     }
     const sortKey = (x: any) => `${x.on ?? x.day ?? "9999"}|${String(all.find((p) => p.row.id === x.id)?.task.order ?? 0).padStart(6, "0")}`;
     out.sort((x, y) => sortKey(x).localeCompare(sortKey(y)));
-    return { from: a, to: b, today: now, tasks: out.slice(0, 400) };
+    // Blocked-out days (a trip, a shoot week) that touch these days, from the Year.
+    const blocked = (await db.byKind(["dayblock"], 500))
+      .filter((r) => !r.fields?.trashed && typeof r.fields?.from === "string" && r.fields.from <= b && String(r.fields.to) >= a)
+      .map((r) => ({ label: String(r.fields.label || r.title || "Blocked"), from: String(r.fields.from), to: String(r.fields.to) }))
+      .sort((x, y) => x.from.localeCompare(y.from));
+    return { from: a, to: b, today: now, tasks: out.slice(0, 400), ...(blocked.length ? { blocked_out: blocked } : {}) };
   }
   const list = all.filter((p) => withDone || !p.row.fields?.done);
   list.sort((x, y) => (x.task.day ?? "9999").localeCompare(y.task.day ?? "9999") || (x.task.order || 0) - (y.task.order || 0));
