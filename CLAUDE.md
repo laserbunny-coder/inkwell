@@ -1,56 +1,82 @@
 # Working on Inkwell with Claude
 
+Inkwell is Michael's writing app and second brain: plain JavaScript, Vite and
+Tiptap, local-first (IndexedDB) with sync through Supabase. He uses it on a
+Windows desktop and an Android phone (Samsung S25 Ultra), so every feature has
+to work with a mouse and keyboard and with touch, and shortcuts are written the
+Windows way (Ctrl + K). He reads results in Pacific time.
+
 ## GitHub limits
 
-On Nov 6, 2026 Michael's GitHub account was suspended for too much automated
-activity. It was restored on Nov 9, 2026, and Michael gave the go-ahead for
-normal GitHub use the same evening. These limits stay in force so it does not
-happen again. They apply to every Claude thread, agent and session that touches
-this repository.
+Michael's GitHub account was suspended for a few days in Nov 2026 because about
+ten agents were pushing at once. These limits keep it from happening again.
+They apply to every Claude thread, agent and session that touches this
+repository, and to all of his repositories together, since they share one
+account.
 
 - One builder at a time: never run several agents or threads that push to
-  GitHub at once, across ALL of Michael's projects (they share one GitHub
-  account). Build big features one part after another.
+  GitHub at once. Build a big feature one part after another.
 - Commit in batches, not after every small edit. One pull request per finished
-  feature or fix. Add follow-up fixes to the open PR instead of opening new
-  ones.
-- Fixing a failing check and re-running it is fine without asking (Michael
-  relaxed this on Nov 11, 2026: the suspension came from many agents at once,
-  not from re-runs). Re-run a flaky job at most once; if it fails again, stop
-  and tell Michael.
-- Only push to main, deploy or publish when Michael says the update is ready.
+  feature or fix; add follow-up fixes to the open PR instead of opening new ones.
+- Fixing a failing check and re-running it is fine. Re-run a flaky job at most
+  once; if it fails again, stop and tell Michael.
 - Never loop GitHub's API (bulk issues, comments, labels or branches).
 - If GitHub returns any rate-limit error, stop all GitHub activity and tell
   Michael.
 - If the account is ever suspended again: don't commit, push or open PRs until
-  Michael says GitHub is restored and gives the go-ahead. Work can be planned
-  and built on a local copy, but nothing goes to GitHub.
+  Michael says GitHub is restored. Work can go on in a local copy.
 
-## Cloudflare, every time
+## Publishing
 
-Inkwell is published in two places: GitHub Pages (the usual address) and a
-Cloudflare Worker named `inkwell` (https://inkwell.laserbunny.workers.dev), so
-the app stays up if GitHub is ever unavailable again. Michael's rule (Nov 9,
-2026): every time an update is published on GitHub, publish the same build to
-Cloudflare right after. Since Nov 10, 2026 the publish workflow does this by
-itself (job "Publish to Cloudflare", using the `CLOUDFLARE_API_TOKEN` secret).
-If that job is skipped or fails, fall back to publishing from Michael's desktop
-PC with `npx wrangler deploy`, which needs his go while that session runs.
+Michael's rule (Nov 14, 2026): when a build is finished and its checks pass,
+merge it and let it publish without waiting for him, then tell him it is live.
+Merging to main is what publishes: `deploy.yml` tests, publishes to GitHub
+Pages and then to the Cloudflare Worker `inkwell`
+(https://inkwell.laserbunny.workers.dev), the copy that keeps the app up if
+GitHub is unavailable. Every GitHub publish must reach Cloudflare too. If the
+"Publish to Cloudflare" job is skipped or fails, it falls back to
+`npx wrangler deploy` from Michael's desktop PC, which needs his go.
+
+A newer merge cancels a publish that is still running, so only the last run
+reaches Cloudflare: check the run for the final merge. A red run means nothing
+went live. The `ship` skill (`.claude/skills/ship/`) has the whole finish-a-build
+routine.
 
 ## Copies of the code away from GitHub
 
-The code must never live only on GitHub. After each batch of work, save a copy
-(a tar of the working folder with its .git, or a git bundle) to the project's
-shared files under `code-backup/`.
+The code must never live only on GitHub. After each batch of work, save a git
+bundle (or a tar of the folder with its .git) to the project's shared files
+under `code-backup/<what>-<date>/`.
 
-## The server lives here now
+## The server lives here
 
-Since Nov 2026 the server half of Inkwell (Supabase migrations and functions,
-including Scribe's and Acro HQ's) is in `supabase/` in this repository, not in
-the Daybook repo. Server changes go here; `server.yml` runs the server checks
-on a pull request and publishes from main once the Supabase secrets are set in
-this repository. A pull request that only touches `supabase/` does not
+The server half of Inkwell, Scribe and Acro HQ (Supabase migrations and
+functions) is in `supabase/`. `server.yml` runs its checks on a pull request and
+publishes from main. A pull request that only touches `supabase/` does not
 republish the app.
+
+## Building and testing
+
+- `npm test` builds and runs every file in `tests/` (about 45 minutes in one go).
+  `npm test -- now desk` builds and runs only `tests/now.mjs` and
+  `tests/desk.mjs`. While fixing, run only the files that failed; leave the
+  full suite to the pull request's checks, which split it over three machines.
+- Tests serve the built `dist/` (or `$DIST`), not the source: rebuild with
+  `npx vite build` before running a test file directly, or you test a stale
+  build.
+- The checks run Playwright 1.56 on a slower machine than a cloud sandbox.
+  Wait for state (`html[data-started="1"]`, a focused element, `.palette[data-loaded]`)
+  rather than fixed delays. `THROTTLE=8` in some tests (aiprod, lookwall) slows
+  the CPU to copy the runner; on 1.56 a touch's click has `detail` 0, so tell
+  keys from touches by `e.pointerType`.
+- Tests that don't stand in for the cloud wrap the browser with `withoutSync`
+  (`tests/nosync.mjs`), because the checks' build has the Supabase settings.
+  Shared helpers: `tests/kit.mjs` (`serve`), `tests/outliner-kit.mjs`,
+  `tests/pagefirst.mjs`.
+- Don't give a row the class `now`: `src/now.css` gives `.now` a full-screen
+  min-height on a phone.
+- Esc pressed outside text zooms out on the ruler, so close a panel with its
+  own button in a test.
 
 ## Artifact pages that keep data
 
