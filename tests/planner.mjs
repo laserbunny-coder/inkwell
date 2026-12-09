@@ -352,6 +352,7 @@ try {
     // Picked with a right-click (nothing under the mouse now), then Delete.
     await chip('t_drive').click({ button: 'right' });
     await page.waitForSelector('#plan-sheet .pw-task.zm-picked[data-task="t_drive"]');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/delete-picked.png` });
     await page.mouse.move(5, 5);
     await page.keyboard.press('Delete');
     await page.waitForFunction(() => !document.querySelector('#plan-sheet .pw-task[data-task="t_drive"]'));

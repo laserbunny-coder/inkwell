@@ -283,11 +283,11 @@ try {
     await page.waitForSelector('#plan-sheet .pm-grid .tb');
     assert.ok(await page.locator('#plan-sheet .pm-cell .tb span', { hasText: 'Hawaii' }).count() >= 2, 'one name a row');
     assert.ok(await page.locator('#plan-sheet .pm-cell .tb span', { hasText: 'Shoot' }).count() >= 1);
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/month-blocks.png` });
+    if (SHOTS) { await sleep(900); await page.screenshot({ path: `${SHOTS}/month-blocks.png` }); }
     await go(page, { view: 'plan', tab: 'week', week: C });
     await page.waitForSelector('#plan-sheet .pw-day .tb');
     assert.equal(await page.locator(`#plan-sheet .pw-day[data-day="${C}"] .tb`).count(), 2, 'two lanes');
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/week-blocks.png` });
+    if (SHOTS) { await sleep(900); await page.screenshot({ path: `${SHOTS}/week-blocks.png` }); }
     await page.locator(`#plan-sheet .pw-day[data-day="${C}"] .tb[data-block]`).last().click();
     await page.waitForSelector('.bk-pop');
     assert.equal(await page.locator('.bk-pop .bk-name').inputValue(), 'Shoot');
