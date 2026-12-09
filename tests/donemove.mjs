@@ -113,8 +113,8 @@ try {
     assert.ok((await named(p, 'Call Dana')).fields.done, 'still done');
   });
 
-  await check('Week: a done task dropped on Not planned stays on its day', async () => {
-    await p.locator('.pw-task.done', { hasText: 'Call Dana' }).dragTo(p.locator('.pw-np'), { targetPosition: { x: 40, y: 40 } });
+  await check('Week: a done task dropped on the steps shelf stays on its day', async () => {
+    await p.locator('.pw-task.done', { hasText: 'Call Dana' }).dragTo(p.locator('#plan-sheet .sf-bar'), { targetPosition: { x: 40, y: 10 } });
     await sleep(700);
     assert.deepEqual(await p.locator('.pw-day[data-day="2026-11-10"] .pw-t').allInnerTexts(), ['Call Dana']);
     assert.equal((await named(p, 'Call Dana')).fields.task.day, '2026-11-10');

@@ -67,6 +67,7 @@ const seed = (rows) => new Promise((res, rej) => {
 const browser = withoutSync(await chromium.launch());
 async function open(viewport, extra = {}) {
   const ctx = await browser.newContext({ colorScheme: 'dark', timezoneId: 'America/Los_Angeles', viewport, ...extra });
+  await ctx.addInitScript(() => localStorage.setItem('weekStart', '1')); // these checks were written for weeks that start on Monday
   const asked = [];
   await ctx.exposeFunction('__calAsked', (a, b) => { asked.push([a, b]); });
   await ctx.addInitScript((events) => {

@@ -47,6 +47,7 @@ const seed = (rows) => new Promise((res, rej) => {
 const browser = withoutSync(await chromium.launch());
 async function open(viewport, extra = {}) {
   const ctx = await browser.newContext({ colorScheme: 'dark', timezoneId: 'America/Los_Angeles', viewport, ...extra });
+  await ctx.addInitScript(() => localStorage.setItem('weekStart', '1')); // written for weeks that start on Monday
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));

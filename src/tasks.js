@@ -35,12 +35,29 @@ export const TASKS_PAGE = 'page-tasks';
 export const PLAN_ID = 'settings-plan';
 export const FREE_HOURS = 45;
 
-// The week a day is in, Monday first.
+// The day a week starts on: 0 = Sunday (Michael's pick, Dec 8 2026), 1 =
+// Monday. One setting for Week, Month and Year, kept with the plan settings
+// and on this device so it's known before anything loads.
+let firstDay = (() => { try { return localStorage.getItem('weekStart') === '1' ? 1 : 0; } catch { return 0; } })();
+export const weekStart = () => firstDay;
+export function setWeekStart(n) {
+  firstDay = Number(n) === 1 ? 1 : 0;
+  try { localStorage.setItem('weekStart', String(firstDay)); } catch { /* private */ }
+}
+// The week a day is in, from its first day (Sunday unless set to Monday).
 export const weekOf = (iso) => {
   const d = dateOf(iso);
-  const back = (d.getDay() + 6) % 7;
+  const back = (d.getDay() - firstDay + 7) % 7;
   return Array.from({ length: 7 }, (_x, i) => addDays(iso, i - back));
 };
+// The week's number in its year: week 1 holds January 1.
+export function weekNumber(iso) {
+  const first = weekOf(iso)[0];
+  const end = addDays(first, 6);
+  const y = end.slice(0, 4);
+  const w1 = weekOf(`${y}-01-01`)[0];
+  return Math.round((dateOf(first) - dateOf(w1)) / (7 * 864e5)) + 1;
+}
 
 // "30 min", "1 h 30 min".
 export const span = (m) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`);
@@ -269,7 +286,13 @@ export function timed(task, now = Date.now()) {
 // ---------- loose time ----------
 
 // A task's span, if it has one (a day always wins).
-export const spanOf = (task) => (task && !task.day && task.span?.kind ? task.span : null);
+// A loose week is known by the first day of its week (one written when weeks
+// began on Monday is the week that Monday is in).
+export const spanOf = (task) => {
+  const s = task && !task.day && task.span?.kind ? task.span : null;
+  if (s?.kind === 'week' && s.start && weekOf(s.start)[0] !== s.start) return { ...s, start: weekOf(s.start)[0] };
+  return s;
+};
 export const monthStart = (iso) => `${iso.slice(0, 7)}-01`;
 export const monthEnd = (iso) => { const d = dateOf(monthStart(iso)); return isoOf(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
 const monthAfter = (iso) => { const d = dateOf(monthStart(iso)); return isoOf(new Date(d.getFullYear(), d.getMonth() + 1, 1)); };
@@ -410,7 +433,7 @@ export async function planSettings() {
   const f = row && !row.deleted ? row.fields || {} : {};
   // dayEnd: the hour your day ends (22 = 10 pm), for "left today".
   // areas: { area id: the hours a week you mean to give it }.
-  return { parts: f.parts && typeof f.parts === 'object' ? f.parts : {}, areas: f.areas && typeof f.areas === 'object' ? f.areas : {}, free: Number(f.free) > 0 ? Number(f.free) : FREE_HOURS, dayEnd: Number(f.dayEnd) > 0 && Number(f.dayEnd) <= 24 ? Number(f.dayEnd) : 22 };
+  return { weekStart: f.weekStart === 1 || f.weekStart === 0 ? f.weekStart : null, looseColour: typeof f.looseColour === 'string' ? f.looseColour : '', parts: f.parts && typeof f.parts === 'object' ? f.parts : {}, areas: f.areas && typeof f.areas === 'object' ? f.areas : {}, free: Number(f.free) > 0 ? Number(f.free) : FREE_HOURS, dayEnd: Number(f.dayEnd) > 0 && Number(f.dayEnd) <= 24 ? Number(f.dayEnd) : 22 };
 }
 export async function savePlanSettings(next) {
   const prev = await getEntry(PLAN_ID);
@@ -472,9 +495,15 @@ export function weave(open, events, day, now = Date.now(), today = isoOf()) {
 // A week: seven days, and the tray of open tasks not on a day yet.
 export function weekPlan(items, anyDay, today = isoOf()) {
   const mine = items.filter((i) => i.mine && !isStretch(i.task));
-  const days = weekOf(anyDay).map((iso) => {
+  const week = weekOf(anyDay);
+  const isThis = week.includes(today);
+  // On this week, what's still open from an earlier day waits on today, on
+  // top, saying the day it came from (as on today's list).
+  const carried = isThis ? mine.filter((i) => !isDone(i) && i.task.day && i.task.day < today).sort(byCarried).map((i) => ({ ...i, carried: true })) : [];
+  const days = week.map((iso) => {
     // A habit shows on the day it's due, not all along the week.
-    const open = [...mine.filter((i) => !isDone(i) && i.task.day === iso), ...ghosts(mine, iso, today).filter((i) => !i.task.habit)].sort(byOrder);
+    const own = mine.filter((i) => !isDone(i) && i.task.day === iso && !(isThis && iso < today));
+    const open = [...(iso === today ? carried : []), ...[...own, ...ghosts(mine, iso, today).filter((i) => !i.task.habit)].sort(byOrder)];
     const done = [...mine.filter((i) => isDone(i) && doneDay(i) === iso), ...didOn(mine, iso)].sort((a, b) => (a.task.done_at || 0) - (b.task.done_at || 0));
     return { iso, today: iso === today, open, done, min: open.reduce((a, i) => a + est(i), 0) + done.reduce((a, i) => a + real(i), 0) };
   });
@@ -487,7 +516,7 @@ export function weekPlan(items, anyDay, today = isoOf()) {
     return s && s.kind === 'week' && (s.start === mon || (thisWeek && (!s.start || s.start < mon)));
   }).sort(byOrder);
   // Still open from before this week: they wait on today's plan.
-  const late = mine.filter((i) => !isDone(i) && i.task.day && i.task.day < days[0].iso).length;
+  const late = isThis ? 0 : mine.filter((i) => !isDone(i) && i.task.day && i.task.day < days[0].iso).length;
   return { days, tray, late, min: days.reduce((a, d) => a + d.min, 0) };
 }
 

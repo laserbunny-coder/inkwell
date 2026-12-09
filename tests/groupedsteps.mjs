@@ -320,18 +320,14 @@ try {
     await shot(p2, 'today-crumbs');
   });
 
-  await check('Part 2: Week’s Not planned lists by project, groups folded with counts', async () => {
+  await check('Part 2: Week’s steps shelf shows a project’s groups as columns', async () => {
     await go(p2, { view: 'plan', tab: 'week' });
-    await p2.waitForSelector('.pw-np .pw-np-fold');
-    const np = p2.locator('.pw-np');
-    assert.ok((await np.locator('.pw-np-g').allInnerTexts()).includes('The Ninja Bunch'));
-    const fold = np.locator('.pw-np-fold', { hasText: 'Anime test 1' });
-    assert.equal(await fold.locator('.pw-np-n').innerText(), '1');
-    assert.ok(!(await np.locator('.pw-t').allInnerTexts()).some((x) => /bakery background/.test(x)), 'folded at first');
-    assert.ok((await np.locator('.pw-t').allInnerTexts()).some((x) => /Call the composer/.test(x)), 'loose steps show');
-    await fold.click();
-    await p2.waitForFunction(() => [...document.querySelectorAll('.pw-np .in-group')].some((x) => /bakery background/.test(x.textContent)));
-    await shot(p2, 'week-not-planned-groups');
+    await p2.waitForSelector('#plan-sheet .sf-cols');
+    const row = p2.locator('#plan-sheet .sf-row[data-kind="world"]', { hasText: 'The Ninja Bunch' });
+    if (await row.count()) await row.first().dblclick({ position: { x: 30, y: 8 } });
+    await p2.waitForFunction(() => [...document.querySelectorAll('#plan-sheet .sf-ch')].some((x) => /Anime test 1/.test(x.textContent)));
+    assert.ok((await p2.locator('#plan-sheet .sf-col').allInnerTexts()).some((x) => /bakery background/.test(x)));
+    await shot(p2, 'week-shelf-groups');
   });
 
   await check('Part 2: the Not planned shelf groups the same way', async () => {

@@ -5,7 +5,7 @@
 // Down to move, Enter to take it, Esc to close. On a computer it opens by the
 // line; on a phone it's a sheet from the bottom, with big rows for a thumb.
 
-import { addDays, dateOf, horizon, whenHeadings, isoOf } from './tasks.js';
+import { addDays, dateOf, horizon, whenHeadings, isoOf, spanOf } from './tasks.js';
 import { media } from './device.js';
 import { make } from './dom.js';
 
@@ -188,7 +188,7 @@ export function currentChoice(task, today = isoOf()) {
   if (!task.day && !task.span?.kind) return 'none';
   if (task.day === h.today) return 'today';
   if (task.day === h.tomorrow) return 'tomorrow';
-  if (task.span?.kind === 'week') return task.span.start === h.mon1 ? 'next' : !task.span.start || task.span.start <= h.mon0 ? 'week' : null;
+  if (task.span?.kind === 'week') return spanOf(task)?.start === h.mon1 ? 'next' : !spanOf(task)?.start || spanOf(task).start <= h.mon0 ? 'week' : null;
   if (task.span?.kind === 'month') return task.span.start === h.month.start ? 'month' : null;
   if (task.span?.kind === 'later') return 'later';
   return null;

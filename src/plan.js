@@ -8,7 +8,7 @@
 import { doubleTaps } from './doubletap.js';
 import { popMenu, askText } from './menu.js';
 import { trash, restore } from './trash.js';
-import { groupWord, loadTasks, dayPlan, weekPlan, planSettings, savePlanSettings, setTask, unTask, tickTask, tookTask, startTimer, stopTimer, addTask, renameTask, arrange, arrangeCarried, weave, plainLine, timed, span, hours, isoOf, addDays, dateOf, weekOf, dayWord, TASKS_PAGE, stepsPage, stepsHome, moveTask, isStretch, stretchWord, isRepeat, repeatWord, readDays, parseAdd, history, occItem, setRepeat, skipTask, rollTicked, dow, setWhen, whenSnap, whenBack, rankAll, horizon, whenHeadings, whenOf, whenWord, spanOf, taskOf } from './tasks.js';
+import { groupWord, loadTasks, dayPlan, weekPlan, planSettings, savePlanSettings, setTask, unTask, tickTask, tookTask, startTimer, stopTimer, addTask, renameTask, arrange, arrangeCarried, weave, plainLine, timed, span, hours, isoOf, addDays, dateOf, weekOf, dayWord, TASKS_PAGE, stepsPage, stepsHome, moveTask, isStretch, stretchWord, isRepeat, repeatWord, readDays, parseAdd, history, occItem, setRepeat, skipTask, rollTicked, dow, setWhen, whenSnap, whenBack, rankAll, horizon, whenHeadings, whenOf, whenWord, spanOf, taskOf, weekNumber, weekStart, setWeekStart } from './tasks.js';
 import { pickWhen, currentChoice } from './when.js';
 import { areas } from './library.js';
 import { clockWord } from './calendar.js';
@@ -26,6 +26,7 @@ import { zoomTo } from './nowpage.js';
 import { inPane } from './panes.js';
 import { byProjectGroup, shelfOpen, setShelfOpen } from './steps.js';
 import { Pick, Shelf, unplannedOf, timeOf, parseKey, moveTo, stopKey, rulerDrops } from './zoomtime.js';
+import { StepShelf, wireEditing } from './stepshelf.js';
 
 const ICON = {
   play: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M4 2.5v11l9-5.500z" fill="currentColor"/></svg>',
@@ -111,6 +112,49 @@ export class Plan {
         this.open(i);
       });
     }
+    wireEditing(sheet);
+    // A line's words on the Week, typed in place: saved when you leave them
+    // (Enter or Esc leaves); the week isn't redrawn under the caret meanwhile.
+    sheet.addEventListener('focusin', (e) => {
+      const w = e.target.closest?.('[data-wed]');
+      if (!w) return;
+      this.renaming = true;
+      w.dataset.was = w.textContent;
+      const row = w.closest('[draggable]');
+      if (row) row.draggable = false;
+    });
+    sheet.addEventListener('focusout', async (e) => {
+      const w = e.target.closest?.('[data-wed]');
+      if (!w) return;
+      const row = w.closest('[data-move]');
+      if (row && hover.matches) row.draggable = true;
+      const text = w.textContent.replace(/\s+/g, ' ').trim();
+      this.renaming = false;
+      if (text && text !== (w.dataset.was || '').trim()) { const r = await renameTask(w.dataset.wed, text); if (r) return this.wrote([r]); }
+      else if (!text) w.textContent = w.dataset.was || '';
+      setTimeout(() => this.caughtUp(), 0);
+    });
+    sheet.addEventListener('keydown', (e) => {
+      const w = e.target.closest?.('[data-wed]');
+      if (!w) return;
+      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') w.textContent = w.dataset.was || w.textContent; w.blur(); return; }
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && /^Digit[0-7]$/.test(e.code)) { e.preventDefault(); e.stopPropagation(); w.blur(); this.dayKey(w.dataset.wed, Number(e.code.slice(5))); }
+    }, true);
+    // Ctrl + Z on Week and Month (out of text): the last change made here goes back.
+    document.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || !this.lastUndo) return;
+      if (!this.pageShown || !['week', 'ahead'].includes(this.tab)) return;
+      const a = document.activeElement;
+      if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      if (document.querySelector('.pop-menu, .ask-backdrop')) return;
+      e.preventDefault();
+      const run = this.lastUndo;
+      this.lastUndo = null;
+      run();
+    });
+    // Every Undo offered on a toast is also Ctrl + Z's.
+    const said = hooks.toast;
+    if (said) hooks.toast = (text, act, ...rest) => { if (act?.label === 'Undo' && act.run) this.lastUndo = act.run; return said(text, act, ...rest); };
     // On a phone: Page, Plan, When, Week, Ahead, in one row above the day.
     this.phoneSw = make('nav', 'tp-switch');
     this.phoneSw.hidden = true;
@@ -199,13 +243,21 @@ export class Plan {
     this.targets = settings.areas;
     this.parts = settings.parts;
     if (areaList) this.areaList = areaList;
+    // The steps shelf under Week and Month reads its areas and outlines.
+    if (this.pageShown && ['week', 'ahead'].includes(this.tab)) {
+      this.stepShelf ||= new StepShelf(this);
+      await this.stepShelf.load();
+      if (turn !== this.turn) return;
+    }
+    if (Number.isFinite(settings.weekStart) && settings.weekStart !== weekStart()) setWeekStart(settings.weekStart);
+    this.looseColour = settings.looseColour || '';
     this.loadCalendar(turn);
     this.redraw();
     this.tickClock();
   }
 
   redraw() {
-    if (this.renaming) return;
+    if (this.renaming) { this.missed = true; return; }
     if (this.dayShown) this.drawDay();
     if (this.stepsShown) this.drawSteps();
     if (this.pageShown) {
@@ -1412,53 +1464,41 @@ export class Plan {
     const w = weekPlan(this.items, this.week || today, today);
     const held = this.held(this.sheet);
     const first = w.days[0].iso;
-    const last = w.days[6].iso;
     const thisWeek = w.days.some((d) => d.today);
-    const head = make('header', 'pl-top');
-    const left = make('div');
-    left.append(make('div', 'pl-eyebrow', thisWeek ? 'This week' : first > today ? 'A week ahead' : 'A week back'));
-    const same = first.slice(0, 7) === last.slice(0, 7);
-    left.append(make('h1', '', `${long(first, { month: 'long', day: 'numeric' })} to ${long(last, same ? { day: 'numeric' } : { month: 'long', day: 'numeric' })}`));
-    const side = make('div', 'pl-side');
-    const nav = make('div', 'pl-nav');
-    const prev = make('button', 'ghost-btn', '‹');
-    prev.dataset.act = 'week-prev';
-    prev.setAttribute('aria-label', 'The week before');
-    const now = make('button', 'ghost-btn', 'This week');
-    now.dataset.act = 'week-now';
-    now.hidden = thisWeek;
-    const next = make('button', 'ghost-btn', '›');
-    next.dataset.act = 'week-next';
-    next.setAttribute('aria-label', 'The week after');
-    nav.append(prev, now, next);
-    side.append(nav, ...[this.pullButton()].filter(Boolean), this.switchRow('week'));
-    head.append(left, side);
+    const one = this.oneColumn();
+    const head = this.planTop({ title: long(first, { month: 'long', year: 'numeric' }), week: first, thisWeek, prev: 'week-prev', next: 'week-next', now: 'week-now', nowLabel: 'This week' });
 
-    // Every day open with all its tasks (a column a day on a computer, one
-    // under another on a phone), then Any day, and beside them (under them on
-    // a phone) everything Not planned. Drag or hold any task onto a day, into
-    // its place in that day's order, or back to Not planned.
+    // The week (Dec 2026): seven equal columns, from the day the week starts
+    // on (Sunday), with no ruled lines: each day's header, then its lines.
+    // Everything on a day can be dragged to a place in it or in another day.
+    // On a phone, and in One column, the days are a list on top and the
+    // shelf of steps sits under them (a split screen).
     const list = (day) => { const l = make('div', 'pw-list'); l.dataset.day = day; return l; };
     const grid = make('div', 'pw-week');
     for (const d of w.days) {
       const col = make('section', `pw-day${d.today ? ' today' : ''}${d.iso < today ? ' past' : ''}`);
       col.dataset.day = d.iso;
       const h = make('button', 'pw-h');
+      h.type = 'button';
       h.dataset.act = 'open-day';
-      h.title = 'Open this day';
+      h.title = `Open ${long(d.iso, { weekday: 'long', month: 'long', day: 'numeric' })}`;
       const open = d.open.filter((i) => !i.ghost).length;
-      h.append(make('b', '', String(dateOf(d.iso).getDate())), make('span', '', long(d.iso, { weekday: 'short' })), make('small', 'pw-n', open ? String(open) : ''));
+      h.append(make('b', '', `${dateOf(d.iso).getDate()} ${long(d.iso, { month: 'short' })}`), make('span', 'pw-dn', d.today ? 'Today' : long(d.iso, { weekday: 'short' })), make('small', 'pw-n', open ? String(open) : ''));
       col.append(h);
       for (const e of this.cal.filter((x) => x.day === d.iso)) col.append(this.eventLine(e, 'pw-ev'));
       const l = list(d.iso);
       // Done ones sit at their place in the day's order, among the open ones.
       const mine = d.done.filter((i) => !i.occ && i.task.day === d.iso);
-      for (const i of [...d.open, ...mine].sort(orderOf)) l.append(this.chip(i));
+      const carried = d.open.filter((i) => i.carried);
+      for (const i of carried) l.append(this.chip(i));
+      for (const i of [...d.open.filter((x) => !x.carried), ...mine].sort(orderOf)) l.append(this.chip(i));
       for (const i of d.done.filter((x) => !mine.includes(x))) l.append(this.chip(i));
+      if (one && !l.children.length) l.append(make('p', 'pw-none', 'Nothing yet'));
       l.append(this.addRow(d.iso, 'Add'));
       col.append(l);
       grid.append(col);
     }
+    // Any day this week: one slim row under the days, a place to drop too.
     const tray = make('section', 'pw-tray');
     tray.dataset.day = '';
     tray.append(make('h2', 'pl-label', thisWeek ? 'Any day this week' : 'Any day that week'));
@@ -1467,20 +1507,123 @@ export class Plan {
     for (const i of w.tray) chips.append(this.chip(i));
     chips.append(this.addRow(null, 'Add'));
     tray.append(chips);
-    const main = make('div', 'pw-main');
-    main.append(grid, tray);
-    const wrap = make('div', 'pw-wrap');
-    wrap.append(main, this.weekShelf());
-    const parts = [head, wrap];
-    // Left from before this week: the same line as on today's plan, with its ways out.
-    if (w.late && thisWeek) {
-      const before = dayPlan(this.items, today, today).carried.filter((i) => i.task.day < first);
-      const line = this.earlyLine(before, { fold: false });
-      if (line) { line.el.classList.add('pw-late'); line.el.querySelector('.pl-early-n span:last-child').textContent = `${before.length} from before this week`; parts.splice(1, 0, line.el); }
-      else parts.push(make('p', 'pl-note', `${w.late} still open from before this week. ${w.late === 1 ? 'It waits' : 'They wait'} at the top of today’s plan.`));
-    }
-    this.sheet.replaceChildren(...parts);
+    const top = make('div', 'pw-main');
+    top.append(grid, tray);
+    if (w.late) top.append(make('p', 'pl-note', `${w.late} still open from before this week. ${w.late === 1 ? 'It waits' : 'They wait'} on today.`));
+    const wrap = make('div', `pw-wrap pw-planner${one ? ' one' : ''}${one && this.stripsOn ? ' strips' : ''}`);
+    wrap.append(top, this.shelfEl());
+    this.sheet.replaceChildren(head, wrap);
     this.restore(this.sheet, held);
+  }
+
+  // The top of Week and Month: the month's name (a way to Month), the week's
+  // number (a way to that Week), the arrows, and One column on a computer.
+  planTop({ title, week = null, thisWeek, prev, next, now, nowLabel, month = null }) {
+    const head = make('header', 'pl-top pw-top');
+    const left = make('div', 'pw-titles');
+    const h1 = make('h1', '');
+    const m = make('button', 'pw-month', title);
+    m.type = 'button';
+    m.dataset.act = 'to-month';
+    m.dataset.month = month || (week ? weekOf(week)[3].slice(0, 7) : this.today.slice(0, 7));
+    m.title = 'Open this month';
+    h1.append(m);
+    left.append(h1);
+    if (week) {
+      const wk = make('button', 'pw-wkno', `Week ${weekNumber(week)}`);
+      wk.type = 'button';
+      wk.dataset.act = 'to-week';
+      wk.dataset.week = week;
+      wk.title = 'Open this week';
+      left.append(wk);
+    }
+    const nav = make('div', 'pl-nav');
+    const p = make('button', 'ghost-btn', '‹');
+    p.dataset.act = prev;
+    p.setAttribute('aria-label', month ? 'The month before' : 'The week before');
+    const n = make('button', 'ghost-btn', nowLabel);
+    n.dataset.act = now;
+    n.disabled = thisWeek;
+    const x = make('button', 'ghost-btn', '›');
+    x.dataset.act = next;
+    x.setAttribute('aria-label', month ? 'The month after' : 'The week after');
+    nav.append(p, n, x);
+    left.append(nav);
+    const side = make('div', 'pl-side');
+    if (hover.matches) {
+      const sw = make('button', 'ghost-btn pw-onecol', 'One column');
+      sw.type = 'button';
+      sw.dataset.act = 'one-column';
+      sw.setAttribute('aria-pressed', String(this.oneColumn()));
+      sw.title = 'The days as a list on top, the steps under them';
+      side.append(sw);
+    }
+    side.append(this.switchRow(this.tab));
+    head.append(left, side);
+    return head;
+  }
+
+  // One column (a computer's switch, kept on this device), always on a phone.
+  oneColumn() { return !hover.matches || isTouch() || localStorage.getItem('planOneCol') === '1'; }
+
+  // The steps shelf, drawn from what it last read.
+  shelfEl() {
+    this.stepShelf ||= new StepShelf(this);
+    return this.stepShelf.draw();
+  }
+
+  // A redraw that waited while words were being typed.
+  caughtUp() { if (this.missed) { this.missed = false; this.redraw(); } }
+
+  // A day pill in the shelf: the week (or month) shows that day, flashing.
+  jumpTo(day, id = null) {
+    const show = () => {
+      const el = this.sheet.querySelector(`.pw-day[data-day="${day}"], .pm-cell[data-day="${day}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      el.classList.remove('pw-flash');
+      void el.offsetWidth;
+      el.classList.add('pw-flash');
+      if (id) this.sheet.querySelector(`.pw-day [data-task="${CSS.escape(id)}"], .pm-cell [data-task="${CSS.escape(id)}"]`)?.classList.add('pw-flash');
+    };
+    const inView = this.sheet.querySelector(`.pw-day[data-day="${day}"], .pm-cell[data-day="${day}"]:not(.other)`);
+    if (inView) return show();
+    this.flashNext = { day, id };
+    if (this.tab === 'ahead') return this.hooks.go({ view: 'plan', tab: 'ahead', ...(day.slice(0, 7) === this.today.slice(0, 7) ? {} : { week: `${day.slice(0, 7)}-01` }) });
+    const w = weekOf(day)[0];
+    return this.hooks.go({ view: 'plan', tab: 'week', ...(w === weekOf(this.today)[0] ? {} : { week: w }) });
+  }
+
+  // Alt + 1 to 7: onto that day of the week shown (Sunday first); Alt + 0: off its day.
+  async dayKey(id, n) {
+    if (!this.item(id)) {
+      const r = await getEntry(id);
+      if (!r || r.kind !== 'line') return;
+    }
+    if (n === 0) return this.applyWhen([id], null, '');
+    const day = weekOf(this.tab === 'ahead' ? this.today : this.week || this.today)[n - 1];
+    const rows = await this.applyWhen([id], { day }, long(day, { weekday: 'long', month: 'short', day: 'numeric' }));
+    if (rows.length && this.stepShelf) this.stepShelf.focusNext = { id, at: 'end' };
+    return rows;
+  }
+
+  // "Put on a day…": the days of the week shown, and off its day.
+  dayMenu(id, anchor, at) {
+    const days = weekOf(this.week || this.today);
+    const i = this.item(id);
+    const items = days.map((d, n) => ({ label: `${long(d, { weekday: 'short', day: 'numeric', month: 'short' })}${d === this.today ? ' · Today' : ''}`, keys: `Alt + ${n + 1}`, run: () => this.dayKey(id, n + 1) }));
+    if (i?.task?.day || spanOf(i?.task)) items.push('sep', { label: 'Not on a day', keys: 'Alt + 0', run: () => this.dayKey(id, 0) });
+    items.push('sep', { label: 'Another time…', run: () => this.pickWhenFor([id], { anchor, at }) });
+    popMenu(anchor, items, at);
+  }
+
+  // Open a shelf line's real place: an area in the Library, a project's
+  // home, a line where it's written (zoomed in on the Steps page).
+  openShelf(n) {
+    if (!n) return;
+    if (n.kind === 'area') return this.hooks.go({ view: 'library', area: n.id });
+    if (n.kind === 'world') return this.hooks.go({ view: 'world', id: n.id });
+    if (n.kind === 'line') return this.hooks.openEntry(n.id);
   }
 
   // Not planned, beside the week: every open line with no day and no time,
@@ -1514,19 +1657,48 @@ export class Plan {
     return box;
   }
 
-  chip(i) {
+  // A line on a day (Week, and Month's chips): its circle, its words
+  // (typed in place), a faint crumb under it (the project and group, or the
+  // page), "from Wed 2" when it was carried, ↻ when it repeats, and ↓ (on
+  // hover; faint all the time on a phone) to take it off its day.
+  chip(i, { small = false } = {}) {
     const done = !!i.row.fields?.done;
-    const b = make('button', `pw-task${done ? ' done' : ''}${i.task.run ? ' timing' : ''}${i.ghost ? ' ghost' : ''}${i.task.habit ? ' habit' : ''}`);
+    const theirs = !!(i.task.owner && i.task.owner !== 'me');
+    const b = make('div', `pw-task${done ? ' done' : ''}${i.task.run ? ' timing' : ''}${i.ghost ? ' ghost' : ''}${i.task.habit ? ' habit' : ''}${i.carried ? ' carried' : ''}${theirs ? ' theirs' : ''}`);
     b.dataset.task = i.row.id;
-    b.dataset.act = 'more';
+    b.tabIndex = 0;
     if (i.occ) b.dataset.occ = i.occ;
     if (i.ghost) { b.dataset.ghost = i.ghost; b.title = `${repeatWord(i.task.repeat)}: it comes round on this day`; }
     if (!i.ghost && !i.occ) { b.dataset.move = '1'; if (hover.matches) b.draggable = true; }
-    b.append(make('span', 'pw-t', lineName(i.row)));
-    if (isRepeat(i.task) && !done) b.append(make('small', 'pw-rep', '↻'));
+    const c = this.areaColour?.(i);
+    if (c) b.style.setProperty('--ac', c);
+    const ring = make('button', 'pw-ring');
+    ring.type = 'button';
+    ring.dataset.act = 'tick';
+    ring.setAttribute('aria-label', done ? 'Not done after all' : 'Done');
+    ring.setAttribute('aria-pressed', String(done));
+    if (theirs || i.ghost) ring.disabled = true;
+    const tx = make('span', 'pw-tx');
+    const words = make('span', 'pw-t', lineName(i.row));
+    if (!small && !theirs && !i.ghost && !i.occ && plainLine(i.row)) words.dataset.wed = i.row.id;
+    tx.append(words);
+    if (isRepeat(i.task) && !done) tx.append(make('small', 'pw-rep', ' ↻'));
+    if (!small) {
+      const where = i.world ? [i.world.title || 'Untitled', groupWord(i)].filter(Boolean).join(' › ') : i.root?.kind === 'day' ? '' : i.root?.title ? `${i.root.title} page` : '';
+      const from = i.carried && i.task.day ? `from ${long(i.task.day, { weekday: 'short' })} ${dateOf(i.task.day).getDate()}` : '';
+      if (where || from) tx.append(make('span', 'pw-cr', [where, from].filter(Boolean).join(' · ')));
+    }
+    b.append(ring, tx);
+    if (!small && !i.ghost && !i.occ && !done && !theirs) {
+      const off = make('button', 'pw-off', '↓');
+      off.type = 'button';
+      off.dataset.act = 'off-day';
+      off.title = 'Take it off its day';
+      off.setAttribute('aria-label', 'Take it off its day');
+      b.append(off);
+    }
     return b;
   }
-
 
   async askTarget(areaId) {
     const a = (this.areaList || []).find((x) => x.id === areaId);
@@ -1571,6 +1743,10 @@ export class Plan {
     if (i && row.dataset.ghost) i = { ...i, ghost: row.dataset.ghost };
     if (act === 'week-prev' || act === 'week-next') return this.hooks.go({ view: 'plan', tab: 'week', week: addDays(weekOf(this.week || this.today)[0], act === 'week-prev' ? -7 : 7) });
     if (act === 'week-now') return this.hooks.go({ view: 'plan', tab: 'week' });
+    if (act === 'one-column') { try { localStorage.setItem('planOneCol', this.oneColumn() ? '0' : '1'); } catch { /* no storage */ } return this.redraw(); }
+    // Everything zooms (Part 4): the month's name opens Month, the week's number that Week.
+    if (act === 'to-month') { const m = el.dataset.month; return zoomTo({ place: { view: 'plan', tab: 'ahead', ...(m === this.today.slice(0, 7) ? {} : { week: `${m}-01` }) }, way: 'out' }); }
+    if (act === 'to-week') { const w = weekOf(el.dataset.week)[0]; return zoomTo({ place: { view: 'plan', tab: 'week', ...(w === weekOf(this.today)[0] ? {} : { week: w }) }, way: this.tab === 'week' ? 'prev' : 'in' }); }
     if (act === 'open-day') return this.intoDay(el.closest('[data-day]').dataset.day);
     if (act === 'day-prev') return this.dayStep(-1);
     if (act === 'day-next') return this.dayStep(1);
@@ -1610,6 +1786,7 @@ export class Plan {
     if (act === 'history') return popMenu(el, this.historyItems(i));
     if (act === 'tick' && i.ghost) return this.hooks.toast?.(`It comes round on ${long(i.ghost, { weekday: 'long' })}. Tick it then, or tick the one that’s due.`);
     if (act === 'tick') return this.tick(i, !i.row.fields?.done);
+    if (act === 'off-day') return this.applyWhen([i.row.id], null, '');
     if (act === 'timer') return this.timerFor(i);
     // The zoom: a line in the week opens (its menu is a right-click or a hold away).
     if (act === 'more' && !inPane && el.classList.contains('pw-task') && !i.ghost && !e.ctrlKey && !e.metaKey) return this.open(i);
@@ -1772,6 +1949,12 @@ export class Plan {
   left(id) { if (this.box?.contains(document.activeElement) || this.box?.querySelector(`[data-task="${CSS.escape(id)}"]`)) this.leftAt = { id, y: document.scrollingElement?.scrollTop || 0, at: Date.now() }; }
 
   dblclick(e) {
+    // A line on the Week or Month: a double-click (not in its words) zooms into it.
+    const wk = e.target.closest?.('.pw-task[data-task]');
+    if (wk && !e.target.closest('button, [contenteditable="true"]')) {
+      const it = this.item(wk.dataset.task);
+      if (it && !wk.dataset.ghost) { e.preventDefault(); getSelection()?.removeAllRanges?.(); return this.open(it); }
+    }
     // Today as an outline: a double-click anywhere on the line zooms in, as a
     // double tap does (one way everywhere, Nov 25 2026).
     const ol = e.target.closest?.('.pl-task.pl-ol[data-task]');
@@ -2176,13 +2359,40 @@ export class Plan {
       rest = stop ? { stop, timer: setTimeout(() => zoomTo({ stop }), 700) } : null;
     };
     const clear = () => root.querySelectorAll('.drop-before, .drop-after, .drop-on').forEach((x) => x.classList.remove('drop-before', 'drop-after', 'drop-on'));
+    // A step lifted from the shelf on a phone (or in One column): the week
+    // folds into seven big strips to drop it on (his favourite, Nov 13).
+    const strips = (on) => {
+      this.stripsOn = !!on;
+      const w = this.sheet.querySelector('.pw-planner.one');
+      if (!w || w.classList.contains('strips') === !!on) return;
+      w.classList.toggle('strips', !!on);
+      // The strips come into sight above the shelf, wherever the page was scrolled to.
+      if (on) { const top = w.getBoundingClientRect().top; const bar = (document.querySelector('.zm-top, .topbar, #topbar')?.getBoundingClientRect().bottom || 56) + 6; if (top < bar) window.scrollBy(0, top - bar); }
+    };
     const spot = (e, target = e.target) => {
       // The zoom (Part 3): a place that names its time (a week, a month, the
       // Not planned shelf) or a stop on the ruler.
       const dz = target?.closest?.('[data-drop], .zm-ruler .zm-stop[data-stop]');
       if (dz) { const drop = dz.dataset.drop || stopKey(dz.dataset.stop, this.today); if (drop) return { drop, dz, stop: dz.dataset.stop || null }; }
+      // The steps shelf: a shelf line onto another (before or after it), or
+      // a line from the week onto the shelf (off its day).
+      const ss = target?.closest?.('.sf');
+      if (ss) {
+        if (!this.dragFromShelf) return { shelf: ss, off: true };
+        const over = target.closest('.sf-row[data-sid], .sf-ch[data-sid]');
+        const mine = ss.querySelector(`[data-sid="${CSS.escape(id || '')}"]`);
+        if (!over || over === mine || over.dataset.kind !== mine?.dataset.kind) return { shelf: ss, none: true };
+        const b = over.getBoundingClientRect();
+        return { shelf: ss, over, before: e.clientY < b.top + b.height / 2 };
+      }
+      // The strips a phone's week turns into while a step comes up from the shelf.
+      const strip = target?.closest?.('.pw-planner.strips .pw-day, .pw-planner.strips .pw-tray');
+      if (strip) {
+        const wl = strip.querySelector('.pw-list');
+        return { zone: strip, wl, rows: [...wl.querySelectorAll('.pw-task[data-move]')].filter((r) => r.dataset.task !== id), after: [...wl.querySelectorAll('.pw-task[data-move]')].filter((r) => r.dataset.task !== id).at(-1) || null };
+      }
       // Week: a day, Any day or Not planned, at a place among its tasks.
-      const zone = target?.closest?.('.pw-day, .pw-tray, .pw-np');
+      const zone = target?.closest?.('.pw-day, .pw-tray, .pw-np, .pm-cell, .pm-any');
       if (zone) {
         const wl = zone.querySelector('.pw-list');
         const rows = [...wl.querySelectorAll('.pw-task[data-move]')].filter((r) => r.dataset.task !== id);
@@ -2219,6 +2429,8 @@ export class Plan {
       restOn(s?.stop || null);
       if (!s) return;
       if (s.drop) { s.dz.classList.add('zm-dropon'); return; }
+      if (s.shelf) { if (s.off) s.shelf.classList.add('drop-on'); else if (s.over) s.over.classList.add(s.before ? 'drop-before' : 'drop-after'); return; }
+      if (s.zone?.closest('.strips')) { s.zone.classList.add('drop-on'); return; }
       if (s.sec && (s.list.hidden || !s.rows.length)) s.sec.classList.add('pull-over');
       else if (s.wl && s.wl.dataset.day && s.wl.dataset.day !== 'none') {
         if (s.after) s.after.classList.add('drop-after');
@@ -2244,6 +2456,17 @@ export class Plan {
         if (t.g === 'month' && at.g === 'day' && at.d.slice(0, 7) === t.m && this.movingIds(moved).length === 1) return this.refresh();
         return moveTo(this, this.movingIds(moved), t);
       }
+      strips(false);
+      if (s.shelf) {
+        if (s.off) { const i = this.item(moved); return i && (i.task.day || spanOf(i.task)) ? this.applyWhen(this.movingIds(moved), null, '') : this.refresh(); }
+        if (s.over) return this.stepShelf.moveOnto(moved, s.over.dataset.sid, s.before);
+        return this.redraw();
+      }
+      // Only a step (a task) goes onto a day: a heading, a project or an area stays.
+      if (s.zone && !this.item(moved)) {
+        const r = await getEntry(moved);
+        if (!r || r.kind !== 'line' || !taskOf(r)) return this.redraw();
+      }
       // A divider only moves inside its own day's list.
       if (moved.startsWith('part:') && (s.zone || s.sec || s.carried || !s.list?.dataset.day || s.list.dataset.bucket)) return this.refresh();
       const ids = this.movingIds(moved);
@@ -2262,13 +2485,15 @@ export class Plan {
       if (s.carried) return this.wrote(await arrangeCarried(seq.map((x) => x.dataset?.task || x.id)));
       return this.settle(s.list, seq, moved);
     };
-    this.touchDrags(root, { spot, show, clear, land, setId: (v) => { id = v; } });
+    this.touchDrags(root, { spot, show, clear: () => { clear(); }, land, setId: (v) => { id = v; }, lifted: (row) => { this.dragFromShelf = !!row.closest('.sf'); if (this.dragFromShelf) strips(true); }, dropped: () => strips(false) });
     if (root === this.sheet) this.dropHere = { spot, show, land };
     root.addEventListener('dragstart', (e) => {
       const row = e.target.closest?.('[data-task][draggable="true"]');
       if (!row) return;
       id = row.dataset.task;
       Plan.dragging = id;
+      this.dragFromShelf = !!row.closest('.sf');
+      if (this.dragFromShelf) requestAnimationFrame(() => strips(true));
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', row.textContent.trim());
       requestAnimationFrame(() => { row.classList.add('dragging'); document.documentElement.classList.add('pl-dragging'); });
@@ -2282,7 +2507,7 @@ export class Plan {
       document.addEventListener('dragend', end, true);
       document.addEventListener('mousemove', (e) => { if (!e.buttons && document.documentElement.classList.contains('pl-dragging')) end(); }, true);
     }
-    root.addEventListener('dragend', () => { id = null; clear(); document.documentElement.classList.remove('pl-dragging'); root.querySelectorAll('.dragging').forEach((x) => x.classList.remove('dragging')); });
+    root.addEventListener('dragend', () => { id = null; clear(); strips(false); document.documentElement.classList.remove('pl-dragging'); root.querySelectorAll('.dragging').forEach((x) => x.classList.remove('dragging')); });
     root.addEventListener('dragover', (e) => {
       if (!id && Plan.dragging) id = Plan.dragging;
       if (!id) return;
@@ -2337,7 +2562,7 @@ export class Plan {
   // still scrolls). On its six dots it slides at once; a tap there zooms in,
   // and holding them still brings up its menu. Near the top or bottom of the
   // screen the page scrolls along for as long as the finger stays there.
-  touchDrags(root, { spot, show, clear, land, setId }) {
+  touchDrags(root, { spot, show, clear, land, setId, lifted = () => {}, dropped = () => {} }) {
     const HOLD = 400; // ms held on a task before it lifts
     const MENU_HOLD = 450; // ms held still on the dots before the menu comes
     let t = null; // { row, id, x, y, armed, moving, grip, timer, lift, dy, lastX, lastY, raf }
@@ -2346,6 +2571,7 @@ export class Plan {
       clearTimeout(t.timer);
       cancelAnimationFrame(t.raf);
       t.lift?.remove();
+      if (t.moving) dropped();
       t.row.classList.remove('dragging', 'pl-armed');
       const html = document.documentElement;
       html.classList.remove('pl-touchdrag');
@@ -2391,6 +2617,7 @@ export class Plan {
       t.dy = b.height + 14;
       t.row.classList.add('dragging');
       document.documentElement.classList.add('pl-touchdrag');
+      lifted(t.row);
       navigator.vibrate?.(8);
       // Near an edge, keep scrolling while the finger stays there.
       const edge = 72;
@@ -2451,6 +2678,9 @@ export class Plan {
         // Held still and let go: it settles back (a menu that came stays open).
         // A quick tap on the dots goes on to zoom in.
         if ((was.armed && !was.grip) || was.menued) e.preventDefault();
+        // On the Week and its shelf, a line held and let go without sliding brings up its menu.
+        // In the steps shelf, a line held and let go without sliding brings up its menu.
+        if (was.armed && !was.grip && !was.menued && was.row.closest('.sf')) return this.stepShelf?.menu(was.row.dataset.sid, was.row, { left: was.x, top: was.y });
         // In the zoom, a line held still and let go is picked: its small bar moves it.
         if (was.armed && !was.grip && !was.menued && this.zpick?.active()) this.zpick.set(was.id, { scroll: false });
         return;
@@ -2459,6 +2689,7 @@ export class Plan {
       const { clientX: x, clientY: y } = e.changedTouches[0];
       const s = at(x, y);
       end();
+      dropped();
       land(s, was.id);
     });
     root.addEventListener('touchcancel', end);

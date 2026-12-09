@@ -1,0 +1,388 @@
+// The Week planner (Dec 2026): seven equal days from Sunday, no ruled lines,
+// and under them the steps shelf, a window onto the real areas, projects and
+// Steps outlines: zoom in and out, type, add, nest, move and delete in place,
+// and drag steps up onto days (a step on a day keeps a day pill in the shelf).
+import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import { withoutSync } from './nosync.mjs';
+import { serve } from './kit.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+
+const PORT = 4352;
+const server = await serve(PORT);
+const URL = `http://localhost:${PORT}/`;
+const SHOTS = process.env.SHOTS;
+
+// The app reads the real clock: the days are worked out from today, in
+// Pacific time as the browser has it.
+process.env.TZ = 'America/Los_Angeles';
+const pad = (n) => String(n).padStart(2, '0');
+const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const TODAY = isoOf(new Date());
+const add = (iso, n) => { const d = new Date(`${iso}T12:00`); d.setDate(d.getDate() + n); return isoOf(d); };
+const SUN = add(TODAY, -new Date(`${TODAY}T12:00`).getDay());
+const WEEK = Array.from({ length: 7 }, (_x, i) => add(SUN, i));
+// A day in this week that isn't today (for moving things about).
+const OTHER = WEEK.find((d) => d > TODAY) || WEEK.find((d) => d !== TODAY);
+const OTHER2 = WEEK.find((d) => d !== TODAY && d !== OTHER);
+
+const now = Date.now();
+const base = { title: '', text: '', content: null, tags: [], type: null, fields: {}, area_id: null, links: [], deleted: false, created_at: now - 20 * 864e5, updated_at: now - 2 * 36e5 };
+const row = (id, kind, parent_id, sort, extra = {}) => ({ ...base, id, kind, parent_id, sort, ...extra });
+const line = (id, parent, sort, text, fields = {}) => row(id, 'line', parent, sort, { text, content: [{ type: 'text', text }], fields: { done: false, ...fields } });
+const task = (id, parent, sort, text, t = {}, done = false) => line(id, parent, sort, text, { done, box: true, task: { v: 1, day: null, est: null, done_at: done ? now - 864e5 : null, actual: null, log: [], run: null, order: sort, ...t } });
+const S = 'steps-wd_nb';
+const A = 'steps-wd_acro';
+const T = 'page-tasks';
+const SEED = [
+  row('wd_nb', 'world', null, 1, { title: 'The Ninja Bunch', area_id: 'area-filmmaking', fields: { shape: 'show' } }),
+  row(S, 'page', 'wd_nb', 2048, { title: 'Steps' }),
+  line('h_story', S, 1024, 'Story'),
+  task('s_family', 'h_story', 1024, 'Work out the family', { day: OTHER }),
+  task('s_script', 'h_story', 2048, 'Find the script'),
+  task('s_beats', 'h_story', 3072, 'Beat out episode one'),
+  task('s_anime', S, 2048, 'Anime test 1'),
+  line('n_1', 's_anime', 1024, 'Try two styles side by side'),
+  task('s_sheet', 's_anime', 3072, 'Draw Kenji’s sheet'),
+  task('s_bg', 's_anime', 4096, 'Paint the bakery', { span: { kind: 'week', start: TODAY } }),
+  task('s_loose1', S, 3072, 'Call the composer'),
+  task('s_loose2', S, 4096, 'Book the sound stage'),
+  row('wd_acro', 'world', null, 2, { title: 'Acro HQ', area_id: 'area-business', fields: { life: true } }),
+  row(A, 'page', 'wd_acro', 2048, { title: 'Steps' }),
+  task('a_1', A, 1024, 'Post the December schedule'),
+  task('a_2', A, 2048, 'Order new mats', { owner: 'nate' }),
+  row('wd_camp', 'world', null, 3, { title: 'Camping', area_id: 'area-personal', fields: { life: true } }),
+  row(T, 'page', null, 1, { title: 'Tasks' }),
+  task('t_call', T, 1024, 'Call Dana', { day: TODAY, order: 1 }),
+  task('t_drive', T, 2048, 'Order the drive', { day: TODAY, order: 2 }),
+  task('t_any', T, 3072, 'Headlamp for Arrow', { span: { kind: 'week', start: TODAY } }),
+  ...(WEEK[0] < TODAY ? [task('t_old', T, 4096, 'Read the old notes', { day: WEEK[0] })] : []),
+];
+const seed = (rows) => new Promise((res, rej) => {
+  const r = indexedDB.open('writing');
+  r.onsuccess = () => {
+    const tx = r.result.transaction(['entries', 'outbox'], 'readwrite');
+    for (const x of rows) { tx.objectStore('entries').put(x); tx.objectStore('outbox').put({ id: x.id }); }
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  };
+});
+
+const browser = withoutSync(await chromium.launch());
+async function open(viewport, extra = {}) {
+  const ctx = await browser.newContext({ colorScheme: 'dark', timezoneId: 'America/Los_Angeles', viewport, ...extra });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  await page.goto(URL);
+  await page.waitForFunction(() => document.documentElement.dataset.started === '1');
+  await page.evaluate(seed, SEED);
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.started === '1');
+  await week(page);
+  return page;
+}
+const go = (p, place) => p.evaluate((pl) => { history.pushState(pl, ''); dispatchEvent(new PopStateEvent('popstate', { state: pl })); }, place);
+const week = async (p) => {
+  await go(p, { view: 'plan', tab: 'week' });
+  await p.waitForSelector('#plan-sheet[data-tab="week"] .pw-planner .sf-cols');
+  await sleep(300);
+};
+const all = (p) => p.evaluate(() => new Promise((res) => {
+  const r = indexedDB.open('writing');
+  r.onsuccess = () => { const q = r.result.transaction('entries').objectStore('entries').getAll(); q.onsuccess = () => res(q.result); };
+}));
+const get = async (p, id) => (await all(p)).find((r) => r.id === id);
+const dayWords = (p, day) => p.locator(`.pw-day[data-day="${day}"] .pw-t`).allInnerTexts();
+const srow = (p, text) => p.locator('.sf-row', { has: p.locator(':scope > .sf-tx', { hasText: text }) }).first();
+const caretEnd = async (p, text) => {
+  const ed = srow(p, text).locator('.sf-tx');
+  await ed.click();
+  await p.keyboard.press('End');
+};
+const settle = (p) => sleep(450);
+// The shelf's path ends at this name.
+const zoomedTo = async (p, name) => {
+  try { await p.waitForFunction((n) => document.querySelector('#plan-sheet .sf-path b')?.textContent === n, name, { timeout: 8000 }); } catch { throw new Error(`the shelf is at “${await p.locator('#plan-sheet .sf-path').innerText().catch(() => '?')}”, not ${name}`); }
+};
+
+let failed = 0;
+async function check(name, fn) {
+  try { await fn(); console.log(`ok   ${name}`); } catch (e) { failed += 1; console.log(`FAIL ${name}\n     ${e.message.split('\n').slice(0, 8).join('\n     ')}`); }
+}
+
+try {
+  const page = await open({ width: 1440, height: 950 });
+
+  await check('Seven equal columns, Sunday to Saturday, no ruled lines; today in the accent', async () => {
+    const days = await page.locator('.pw-planner .pw-day').evaluateAll((els) => els.map((e) => ({ day: e.dataset.day, w: Math.round(e.getBoundingClientRect().width), border: getComputedStyle(e).borderRightWidth + getComputedStyle(e).borderBottomWidth })));
+    assert.deepEqual(days.map((d) => d.day), WEEK);
+    assert.equal(new Set(days.map((d) => d.w)).size, 1, 'equal widths');
+    assert.ok(days.every((d) => d.border === '0px0px'), 'no ruled lines');
+    assert.equal(await page.locator('.pw-day.today .pw-dn').innerText(), 'Today');
+    assert.match(await page.locator('.pw-wkno').innerText(), /^Week \d+$/);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/planner-week.png` });
+  });
+
+  await check('Carried lines wait on today saying where they came from; crumbs under the words', async () => {
+    const words = await dayWords(page, TODAY);
+    if (WEEK[0] < TODAY) {
+      assert.equal(words[0], 'Read the old notes');
+      assert.match(await page.locator('.pw-day.today .pw-task.carried .pw-cr').first().innerText(), /Tasks page · from Sun \d+/);
+    }
+    assert.ok(words.includes('Call Dana'));
+    assert.equal(await page.locator(`.pw-day[data-day="${OTHER}"] .pw-task .pw-cr`).first().innerText(), 'The Ninja Bunch › Story');
+    assert.deepEqual((await page.locator('.pw-tray .pw-t').allInnerTexts()).sort(), ['Headlamp for Arrow', 'Paint the bakery']);
+  });
+
+  await check('The shelf: all areas as columns, then Not in a project, then + New area', async () => {
+    const heads = await page.locator('.sf-col > .sf-ch').allInnerTexts();
+    assert.ok(heads.some((h) => h.startsWith('Filmmaking')));
+    assert.ok(heads.some((h) => h.startsWith('Not in a project')));
+    assert.equal(await page.locator('.sf-addcol .sf-add').innerText(), '+ New area');
+    assert.match(await srow(page, 'The Ninja Bunch').locator('.sf-n').innerText(), /^\d+ · 1 on a day$/);
+  });
+
+  await check('Zoom: › on a project, the path, Esc and Alt + Left back out', async () => {
+    await srow(page, 'The Ninja Bunch').locator('.sf-zoom').click();
+    await zoomedTo(page, 'The Ninja Bunch');
+    assert.deepEqual(await page.locator('.sf-path').innerText().then((t) => t.split(/\s*›\s*/)), ['All areas', 'Filmmaking', 'The Ninja Bunch']);
+    // Loose steps first, then a column per top group.
+    assert.deepEqual((await page.locator('.sf-col > .sf-ch').allInnerTexts()).map((t) => t.split('\n')[0].trim()), ['Steps', 'Story', 'Anime test 1']);
+    assert.deepEqual(await page.locator('.sf-col').first().locator('.sf-tx').allInnerTexts(), ['Call the composer', 'Book the sound stage']);
+    // Notes aren't shown, steps are, with pills.
+    const anime = page.locator('.sf-col').nth(2);
+    assert.deepEqual(await anime.locator('.sf-tx').allInnerTexts(), ['Draw Kenji’s sheet', 'Paint the bakery']);
+    assert.equal(await anime.locator('.sf-pill.loose').innerText(), 'This week');
+    await page.locator('.sf-path button', { hasText: 'Filmmaking' }).click();
+    await zoomedTo(page, 'Filmmaking');
+    // A double-click on a project's name zooms in too.
+    await page.locator('.sf-ch', { hasText: 'The Ninja Bunch' }).locator('.sf-zn').dblclick();
+    await zoomedTo(page, 'The Ninja Bunch');
+    // Esc out of the words, Esc again zooms out; Alt + Left too.
+    await page.locator('.sf-hide').click();
+    await page.locator('.sf-hide').click();
+    await page.keyboard.press('Escape');
+    await zoomedTo(page, 'Filmmaking');
+    await page.keyboard.press('Alt+ArrowLeft');
+    await zoomedTo(page, 'All areas');
+    assert.equal(await page.evaluate(() => document.querySelector('#plan-sheet').dataset.tab), 'week', 'Esc zoomed the shelf, not the page');
+  });
+
+  await check('A day pill jumps to its day and flashes it; Hide steps already on a day', async () => {
+    await srow(page, 'The Ninja Bunch').locator('.sf-zoom').click();
+    await zoomedTo(page, 'The Ninja Bunch');
+    const pill = srow(page, 'Work out the family').locator('.sf-pill');
+    assert.match(await pill.innerText(), /^\w{3} \d+$/);
+    await pill.click();
+    await page.waitForSelector(`.pw-day[data-day="${OTHER}"].pw-flash`);
+    await page.locator('.sf-hide input').check();
+    await settle(page);
+    assert.equal(await srow(page, 'Work out the family').count(), 0);
+    assert.equal(await srow(page, 'Paint the bakery').count(), 0);
+    await page.locator('.sf-hide input').uncheck();
+    await settle(page);
+    assert.equal(await srow(page, 'Work out the family').count(), 1);
+  });
+
+  await check('Drag a step from the shelf onto a day, at a place; it stays in the shelf with a pill', async () => {
+    const target = page.locator(`.pw-day[data-day="${TODAY}"] .pw-task`, { hasText: 'Call Dana' });
+    const b = await target.boundingBox();
+    await srow(page, 'Call the composer').dragTo(target, { targetPosition: { x: 30, y: b.height - 4 } });
+    await settle(page);
+    const words = await dayWords(page, TODAY);
+    assert.equal(words[words.indexOf('Call Dana') + 1], 'Call the composer');
+    assert.equal((await get(page, 's_loose1')).fields.task.day, TODAY);
+    assert.match(await srow(page, 'Call the composer').locator('.sf-pill').innerText(), /^\w{3} \d+$/);
+    assert.ok(await srow(page, 'Call the composer').evaluate((r) => r.parentElement.classList.contains('on-day')));
+  });
+
+  await check('Reorder in a day and move to a place in another day; ↓ takes it off', async () => {
+    const drive = page.locator(`.pw-day[data-day="${TODAY}"] .pw-task`, { hasText: 'Order the drive' });
+    const call = page.locator(`.pw-day[data-day="${TODAY}"] .pw-task`, { hasText: 'Call Dana' });
+    await drive.dragTo(call, { targetPosition: { x: 30, y: 3 } });
+    await settle(page);
+    let w = await dayWords(page, TODAY);
+    assert.ok(w.indexOf('Order the drive') < w.indexOf('Call Dana'));
+    const fam = page.locator(`.pw-day[data-day="${OTHER}"] .pw-task`, { hasText: 'Work out the family' });
+    await page.locator('.pw-task', { hasText: 'Call the composer' }).dragTo(fam, { targetPosition: { x: 30, y: 3 } });
+    await settle(page);
+    assert.deepEqual(await dayWords(page, OTHER), ['Call the composer', 'Work out the family']);
+    await page.locator('.pw-task', { hasText: 'Call the composer' }).hover();
+    await page.locator('.pw-task', { hasText: 'Call the composer' }).locator('.pw-off').click();
+    await settle(page);
+    assert.equal((await get(page, 's_loose1')).fields.task.day, null);
+    assert.equal(await srow(page, 'Call the composer').locator('.sf-pill').count(), 0);
+    // Ctrl + Z puts it back on its day.
+    await page.mouse.click(700, 120);
+    await page.keyboard.press('Control+z');
+    await settle(page);
+    assert.equal((await get(page, 's_loose1')).fields.task.day, OTHER);
+  });
+
+  await check('Alt + 1 to 7 puts a step on that day of the week; Alt + 0 takes it off', async () => {
+    await caretEnd(page, 'Book the sound stage');
+    await page.keyboard.press('Alt+3');
+    await settle(page);
+    assert.equal((await get(page, 's_loose2')).fields.task.day, WEEK[2]);
+    await caretEnd(page, 'Book the sound stage');
+    await page.keyboard.press('Alt+0');
+    await settle(page);
+    assert.equal((await get(page, 's_loose2')).fields.task.day, null);
+  });
+
+  await check('Typing in the shelf: Enter, Tab, Shift + Tab, Ctrl + Shift + Enter, Backspace', async () => {
+    await caretEnd(page, 'Book the sound stage');
+    await page.keyboard.press('Enter');
+    await settle(page);
+    await page.keyboard.type('Rent the lights');
+    await page.keyboard.press('Tab');
+    await settle(page);
+    const lights = (await all(page)).find((r) => r.text === 'Rent the lights');
+    assert.ok(lights, 'saved');
+    assert.equal(lights.parent_id, 's_loose2');
+    assert.ok(lights.fields.task?.v, 'a step');
+    await page.keyboard.press('Shift+Tab');
+    await settle(page);
+    assert.equal((await get(page, lights.id)).parent_id, S);
+    await page.keyboard.press('Control+Shift+Enter');
+    await settle(page);
+    assert.equal((await get(page, lights.id)).fields.task, undefined, 'a heading now');
+    await page.keyboard.press('Control+Shift+Enter');
+    await settle(page);
+    assert.ok((await get(page, lights.id)).fields.task?.v, 'a step again, with no day');
+    assert.equal((await get(page, lights.id)).fields.task.day, null);
+    await page.keyboard.press('Enter');
+    await settle(page);
+    await page.keyboard.press('Backspace');
+    await settle(page);
+    const blanks = (await all(page)).filter((r) => r.kind === 'line' && r.parent_id === S && !r.text && !r.fields?.trashed);
+    assert.equal(blanks.length, 0, 'the empty line is gone');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Rent the lights');
+  });
+
+  await check('Alt + Shift + Up moves it; Ctrl + Shift + Backspace deletes with Undo', async () => {
+    await caretEnd(page, 'Rent the lights');
+    await page.keyboard.press('Alt+Shift+ArrowUp');
+    await settle(page);
+    const col = await page.locator('.sf-col').first().locator('.sf-tx').allInnerTexts();
+    assert.ok(col.indexOf('Rent the lights') < col.indexOf('Book the sound stage'));
+    await caretEnd(page, 'Rent the lights');
+    await page.keyboard.press('Control+Shift+Backspace');
+    await settle(page);
+    assert.equal(await srow(page, 'Rent the lights').count(), 0);
+    await page.locator('.toast button', { hasText: 'Undo' }).click();
+    await settle(page);
+    assert.equal(await srow(page, 'Rent the lights').count(), 1);
+  });
+
+  await check('+ New step in a column; the line menu; a line dragged onto a line', async () => {
+    await page.locator('.sf-col').nth(1).locator('.sf-add').click();
+    await settle(page);
+    await page.keyboard.type('Pitch it to Elle');
+    await page.keyboard.press('Escape');
+    await settle(page);
+    const p = (await all(page)).find((r) => r.text === 'Pitch it to Elle');
+    assert.equal(p.parent_id, 'h_story');
+    await srow(page, 'Pitch it to Elle').click({ button: 'right' });
+    await page.waitForSelector('.pop-menu .pop-item');
+    const items = await page.locator('.pop-menu .pop-item').allInnerTexts();
+    for (const w of ['Put on a day…', 'New step below', 'New step inside', 'Make it a heading', 'Indent', 'Move up', 'Open', 'Rename', 'Delete']) assert.ok(items.some((x) => x.startsWith(w)), w);
+    await page.locator('.pop-menu .pop-item', { hasText: 'Make it a heading' }).click();
+    await settle(page);
+    assert.equal((await get(page, p.id)).fields.task, undefined);
+    await page.keyboard.press('Control+z');
+    await settle(page);
+    assert.ok((await get(page, p.id)).fields.task?.v);
+    // Onto the top of the Story column's first line.
+    const first = srow(page, 'Work out the family');
+    await srow(page, 'Pitch it to Elle').dragTo(first, { targetPosition: { x: 60, y: 3 } });
+    await settle(page);
+    assert.equal((await page.locator('.sf-col').nth(1).locator('.sf-tx').allInnerTexts())[0], 'Pitch it to Elle');
+  });
+
+  await check('Typing a step’s words in the week renames the real line', async () => {
+    const w = page.locator(`.pw-day[data-day="${TODAY}"] .pw-t`, { hasText: 'Call Dana' });
+    await w.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' back');
+    await page.keyboard.press('Enter');
+    await settle(page);
+    assert.equal((await get(page, 't_call')).text, 'Call Dana back');
+  });
+
+  await check('All areas: + New project, + New area; Nate’s step is faint and can’t be ticked', async () => {
+    await page.locator('.sf-path button', { hasText: 'All areas' }).click();
+    await settle(page);
+    await page.locator('.sf-col', { has: page.locator('.sf-ch', { hasText: 'Personal' }) }).locator('.sf-add').click();
+    await settle(page);
+    await page.keyboard.type('Passport');
+    await page.keyboard.press('Escape');
+    await settle(page);
+    const w = (await all(page)).find((r) => r.kind === 'world' && r.title === 'Passport');
+    assert.equal(w?.area_id, 'area-personal');
+    assert.ok(await get(page, `steps-${w.id}`), 'with its Steps page');
+    await page.locator('.sf-addcol .sf-add').click();
+    await settle(page);
+    await page.keyboard.type('God');
+    await page.keyboard.press('Escape');
+    await settle(page);
+    assert.ok((await all(page)).some((r) => r.kind === 'area' && r.title === 'God'));
+    await srow(page, 'Acro HQ').locator('.sf-fold').click();
+    await settle(page);
+    assert.ok(await srow(page, 'Order new mats').evaluate((r) => r.classList.contains('theirs')));
+    assert.ok(await srow(page, 'Order new mats').locator('.sf-ring').isDisabled());
+  });
+
+  await check('One column: the days as a list on top, the shelf under them', async () => {
+    await page.locator('[data-act="one-column"]').click();
+    await settle(page);
+    assert.ok(await page.locator('.pw-planner.one').count());
+    const a = await page.locator('.pw-planner .pw-main').boundingBox();
+    const b = await page.locator('.pw-planner .sf').boundingBox();
+    assert.ok(b.y >= a.y + a.height - 2, 'shelf under the week');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/planner-one.png` });
+    await page.locator('[data-act="one-column"]').click();
+    await settle(page);
+    assert.deepEqual(page.errors, []);
+  });
+
+  // ---------- the phone ----------
+  const phone = await open(undefined, { ...devices['Galaxy S9+'] });
+  await check('Phone: split screen, a step held and slid up turns the week into strips', async () => {
+    assert.ok(await phone.locator('.pw-planner.one').count());
+    await srow(phone, 'The Ninja Bunch').locator('.sf-zoom').tap();
+    await zoomedTo(phone, 'The Ninja Bunch');
+    const r = srow(phone, 'Book the sound stage');
+    await r.scrollIntoViewIfNeeded();
+    const b = await r.locator('.sf-meta').boundingBox();
+    const x = b.x - 10;
+    const y = b.y + b.height / 2;
+    const cdp = await phone.context().newCDPSession(phone);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+    await touch('touchStart', [{ x, y }]);
+    await sleep(600);
+    await touch('touchMove', [{ x, y: y - 20 }]);
+    await phone.waitForSelector('.pw-planner.strips');
+    await sleep(200);
+    assert.ok(await phone.locator('.pw-planner.strips').count(), 'strips while dragging from the shelf');
+    if (SHOTS) await phone.screenshot({ path: `${SHOTS}/planner-phone-strips.png` });
+    const strip = await phone.locator(`.pw-day[data-day="${OTHER2}"]`).boundingBox();
+    await touch('touchMove', [{ x: strip.x + 40, y: strip.y + strip.height / 2 }]);
+    await sleep(100);
+    await touch('touchEnd', []);
+    await settle(phone);
+    assert.equal((await get(phone, 's_loose2')).fields.task.day, OTHER2);
+    assert.equal(await phone.locator('.pw-planner.strips').count(), 0);
+    assert.deepEqual(phone.errors, []);
+  });
+} finally {
+  await browser.close();
+  server.kill();
+}
+
+if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
+console.log('\nPlanner: all good');
