@@ -357,7 +357,7 @@ html:not(.tc-off) .sf-col.sf-area { border-top: 3px solid var(--ac, var(--line))
 .pw-planner:not(.one) .pw-day .tb:not(.be) { margin-right: -14px; }
 .pw-planner.one .pw-day .tb { border-radius: 6px; }
 /* The block's box. */
-.bk-pop { position: fixed; z-index: 60; width: min(290px, calc(100vw - 16px)); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; background: var(--panel, var(--bg)); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); font-family: var(--ui); }
+.bk-pop { position: fixed; z-index: 60; width: min(310px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; background: var(--panel, var(--bg)); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); font-family: var(--ui); }
 .bk-when { color: var(--muted); }
 .bk-name { font: 16px var(--ui); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 .bk-dt { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
@@ -365,6 +365,9 @@ html:not(.tc-off) .sf-col.sf-area { border-top: 3px solid var(--ac, var(--line))
 .bk-cols { display: flex; flex-wrap: wrap; gap: 6px; }
 .bk-c { width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 2px solid transparent; cursor: pointer; }
 .bk-c[aria-pressed="true"] { border-color: var(--ink); }
+.bk-more { display: grid; place-items: center; padding: 0; background: conic-gradient(#f55, #fc5, #5c5, #5cc, #55f, #c5c, #f55); color: #fff; font: 600 16px var(--ui); text-shadow: 0 0 3px rgba(0,0,0,.6); }
+.bk-more.on { background: var(--c); }
+.bk-pick { padding: 0; }
 .bk-bt { display: flex; justify-content: flex-end; gap: 8px; }
 .bk-bt button { padding: 7px 12px; border-radius: 99px; border: 1px solid var(--line); background: none; color: var(--ink); font: 13px var(--ui); cursor: pointer; }
 .bk-bt .bk-ok { background: var(--ink); color: var(--bg); border-color: var(--ink); }

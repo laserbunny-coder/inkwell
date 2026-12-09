@@ -50,7 +50,9 @@ export function hexHsv(hex) {
 // "Any colour…": a square to drag across (how light and how strong) and a
 // rainbow strip (which colour), with a preview and the hex, then Use.
 // pick(hex | '') runs with the colour chosen ('' = none).
-export function swatches(current, pick, { none = false } = {}) {
+export function swatches(current, pick, { none = false, keep = false, base = true } = {}) {
+  let follow = () => {};
+  const shut = () => { if (!keep) closeMenu(); };
   const box = make('div', 'cp-box');
   const cur = String(current || '').toUpperCase();
   const grid = (list, cls = '') => {
@@ -61,7 +63,7 @@ export function swatches(current, pick, { none = false } = {}) {
       b.style.setProperty('--sw', c);
       b.setAttribute('aria-label', `Colour ${c}`);
       b.title = c;
-      b.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); pick(c); });
+      b.addEventListener('click', (e) => { e.stopPropagation(); shut(); box.querySelectorAll('.cp-sw.current').forEach((x) => x.classList.remove('current')); b.classList.add('current'); follow(c); pick(c); });
       g.append(b);
     }
     return g;
@@ -72,7 +74,7 @@ export function swatches(current, pick, { none = false } = {}) {
     b.type = 'button';
     b.setAttribute('aria-label', 'No colour');
     b.title = 'No colour';
-    b.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); pick(''); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); shut(); pick(''); });
     first.append(b);
   }
   const more = grid(MORE, ' cp-more');
@@ -129,12 +131,14 @@ export function swatches(current, pick, { none = false } = {}) {
     let t = input.value.trim();
     if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(t)) t = `#${t}`;
     if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(t)) { input.setCustomValidity('A colour like #D9822B'); input.reportValidity(); return; }
-    closeMenu();
+    shut();
     pick(t.toUpperCase());
   });
   any.append(make('div', 'cp-label', 'Any colour: drag in the square, pick the hue below'), pad, hue, row);
   show();
-  box.append(first, make('div', 'cp-label', 'More'), more, any);
+  // Kept open (the block box): a swatch picked also moves the square and the hex to it.
+  follow = (k) => { ({ h, s, v } = hexHsv(k)); show(); };
+  box.append(...(base ? [first, make('div', 'cp-label', 'More')] : []), more, any);
   return box;
 }
 
