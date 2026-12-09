@@ -169,3 +169,41 @@
 
 /* Week and Month use the width they're given. */
 .pl-sheet:is([data-tab="week"], [data-tab="ahead"]) { max-width: 1680px; }
+
+/* ---------- Month: a calendar grid ---------- */
+.pm-grid { display: flex; flex-direction: column; margin-top: 6px; }
+.pm-names, .pm-row { display: grid; grid-template-columns: 22px repeat(7, minmax(0, 1fr)); }
+.pm-names::before { content: ""; }
+.pm-names span { padding: 0 6px 4px; color: var(--faint); font: 12.5px var(--ui); }
+.pm-row { border-top: 1px solid var(--line); }
+.pm-row:last-child { border-bottom: 1px solid var(--line); }
+.pm-wk { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 6px; }
+.pm-wk:hover { background: var(--tint); }
+.pm-wk:hover::after { content: "›"; color: var(--accent); }
+.pm-cell { display: flex; flex-direction: column; min-width: 0; min-height: 112px; padding: 2px 2px 4px; border-left: 1px solid var(--line); border-radius: 0; }
+.pm-cell.other { opacity: .45; }
+.pm-h { align-self: flex-start; border: 0; background: none; padding: 3px 5px; border-radius: 6px; color: var(--ink); font: 600 13px var(--ui); cursor: pointer; }
+.pm-h:hover { color: var(--accent); background: var(--tint); }
+.pm-cell.today .pm-h { background: var(--accent); color: var(--bg); }
+.pm-cell .pw-list { flex: 1; padding: 0; min-height: 0; }
+.pm-cell .pw-task { min-height: 0; padding: 2px 4px 2px 3px; gap: 5px; font-size: 12.5px; }
+.pm-cell .pw-ring { width: 12px; height: 12px; margin-top: 2px; }
+.pm-cell .pw-t { -webkit-line-clamp: 1; }
+.pm-hid { display: none !important; }
+.pm-more { align-self: flex-start; border: 0; background: none; padding: 1px 5px; color: var(--faint); font: 12px var(--ui); cursor: pointer; border-radius: 6px; }
+.pm-more:hover { color: var(--accent); background: var(--tint); }
+.pm-cell.drop-on { background: var(--tint); outline: 2px dashed var(--accent); outline-offset: -2px; }
+.pm-dots { display: flex; flex-wrap: wrap; gap: 3px; padding: 2px 5px; align-items: center; }
+.pm-dots i { width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--ac, var(--faint)); }
+.pm-dots i.on { background: var(--accent); border-color: var(--accent); }
+.pm-dots em { font: 10.5px var(--ui); color: var(--faint); font-style: normal; }
+.pm-grid.dots .pm-cell { min-height: 46px; cursor: pointer; }
+.pm-grid.dots .pm-names, .pm-grid.dots .pm-row { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.pm-grid.dots .pm-names::before, .pm-grid.dots .pm-wk { display: none; }
+.pm-grid.dots .pm-names span { padding: 0 3px 4px; text-align: center; }
+.pm-grid.dots .pm-h { align-self: center; }
+.pm-grid.dots .pm-dots { justify-content: center; }
+.pm-any { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; margin: 6px 0 0; padding: 6px 4px; border-radius: 8px; }
+.pm-any .pl-label { margin: 0; font: 12.5px var(--ui); color: var(--faint); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.pm-any:hover .pl-add, .pm-any .pl-add:focus-within { opacity: 1; }
+.pm-any.drop-on, .pm-any.zm-dropon { background: var(--tint); outline: 2px dashed var(--accent); outline-offset: -2px; }

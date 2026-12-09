@@ -42,7 +42,7 @@ export function viewOf(plan) {
   if (tab === 'now') return { lvl: 'now', day: today, week: weekOf(today)[0], today };
   if (tab === 'day' || tab === 'calday') { const d = plan.dayAt || today; return { lvl: 'day', day: d, week: weekOf(d)[0], today }; }
   if (tab === 'week') { const w = weekOf(plan.week || today)[0]; return { lvl: 'week', day: w === weekOf(today)[0] ? today : w, week: w, today }; }
-  if (tab === 'ahead') { const w = weekOf(plan.week || today)[0]; return { lvl: 'month', day: w === weekOf(today)[0] ? today : w, week: w, today }; }
+  if (tab === 'ahead') { const m = String(plan.week || today).slice(0, 7); const d = m === today.slice(0, 7) ? today : `${m}-01`; return { lvl: 'month', day: d, week: weekOf(d)[0], today }; }
   if (tab === 'year') return { lvl: 'year', day: today, week: weekOf(today)[0], today };
   return { lvl: 'other', day: today, week: weekOf(today)[0], today };
 }
@@ -165,6 +165,7 @@ export class Pick {
   rowOf(id) { return id ? this.rows().find((el) => el.dataset.task === id) || null : null; }
   set(id, { scroll = true } = {}) {
     this.id = id;
+    this.where = `${this.plan.tab}|${this.plan.dayAt || ''}|${this.plan.week || ''}`; // picked here, now
     this.paint();
     if (scroll) this.rowOf(id)?.scrollIntoView({ block: 'nearest' });
   }

@@ -238,17 +238,16 @@ try {
     assert.ok((await all(desk)).some((r) => r.kind === 'shootday' && r.parent_id === 'pr_reel2'));
   });
 
-  await check('desktop: Month has an Add line in every week; it lands loose in that week', async () => {
-    await go(desk, { view: 'plan', tab: 'ahead' });
-    await desk.waitForSelector('.mo-week .mo-add input');
-    assert.equal(await desk.locator('.mo-week .mo-add').count(), 4);
-    const second = desk.locator('.mo-week').nth(1).locator('.mo-add input');
-    await second.fill('Book the bakery for the shoot');
-    await second.press('Enter');
-    await desk.waitForFunction(() => [...document.querySelectorAll('.mo-week')][1]?.textContent.includes('Book the bakery'));
+  await check('desktop: Month has an Add line under its days; it lands loose in that month', async () => {
+    await go(desk, { view: 'plan', tab: 'ahead', week: '2026-12-01' });
+    await desk.waitForSelector('#plan-sheet .pm-any .pl-add input');
+    const add = desk.locator('#plan-sheet .pm-any .pl-add input');
+    await add.fill('Book the bakery for the shoot');
+    await add.press('Enter');
+    await desk.waitForFunction(() => document.querySelector('#plan-sheet .pm-any')?.textContent.includes('Book the bakery'));
     const t = (await all(desk)).find((r) => r.text === 'Book the bakery for the shoot').fields.task;
-    assert.equal(t.span.kind, 'week');
-    assert.equal(t.span.start, '2026-11-16');
+    assert.equal(t.span.kind, 'month');
+    assert.equal(t.span.start, '2026-12-01');
     assert.equal(t.day, null);
   });
 

@@ -1,7 +1,7 @@
 // The zoom, Part 3 (Nov 2026): Today, Week, Month and Year, and moving a line
 // across time. Today's afternoon and evening dividers (places in the order,
 // a Look switch away); "N left from earlier days"; a day goes into its own
-// page and out to its week; Month is four weeks with days as dots; the Year
+// page and out to its week; Month is a calendar grid; the Year
 // lists its months' lines. A line is picked (Up / Down, right-click, a hold
 // on a phone) and moved out, in or to the neighbour (Ctrl + arrows or the
 // small bar), dragged onto a day, a week or a ruler stop, and every move says
@@ -193,19 +193,20 @@ try {
     assert.match(await toast(p), /Today/);
   });
 
-  await check('Month is four weeks, with days as dots, and a line dropped on a week goes there', async () => {
+  await check('Month is a calendar grid; a line dragged from one day to another goes there', async () => {
     await p.keyboard.press('2');
     await at(p, 'month');
-    await p.waitForSelector('.mo-weeks');
-    assert.equal(await p.locator('.mo-week').count(), 4);
-    assert.match(await p.locator('.pl-top h1').first().innerText(), /Four weeks/);
-    assert.ok((await p.locator('.mo-week.now .mo-dots i').count()) >= 1, 'this week shows its lines as dots');
-    assert.ok((await p.locator('.mo-line', { hasText: 'Color pass on the trailer' }).count()) >= 1, 'next week’s line is under next week');
-    // The trailer line onto the third week.
-    const third = await p.locator('.mo-week').nth(2).getAttribute('data-drop');
-    await p.locator('.mo-line', { hasText: 'Color pass on the trailer' }).first().dragTo(p.locator('.mo-week').nth(2).locator('.mo-wh'));
+    await p.waitForSelector('#plan-sheet .pm-grid');
+    assert.ok((await p.locator('#plan-sheet .pm-cell.today .pw-task').count()) >= 1, 'today shows its lines');
+    // Next to today, in the same row.
+    const other = await p.evaluate(() => { const c = document.querySelector('#plan-sheet .pm-cell.today'); return (c.nextElementSibling?.matches('.pm-cell') ? c.nextElementSibling : c.previousElementSibling).dataset.day; });
+    const first = p.locator('#plan-sheet .pm-cell.today .pw-task').first();
+    const words = await first.locator('.pw-t').innerText();
+    await first.dragTo(p.locator(`#plan-sheet .pm-cell[data-day="${other}"]`), { targetPosition: { x: 40, y: 60 } });
     await sleep(900);
-    assert.equal((await task(p, 'Color pass')).span?.start, third.slice(5));
+    assert.equal((await task(p, words)).day, other);
+    await p.keyboard.press('Control+z'); // back where it was
+    await sleep(700);
   });
 
   await check('Not planned is a shelf on the top line: + puts a line into the view', async () => {
@@ -224,7 +225,7 @@ try {
   });
 
   await check('a line dragged onto the shelf comes off its time', async () => {
-    await p.locator('.mo-line', { hasText: 'Color pass' }).first().dragTo(p.locator('.zm-shelf'));
+    await p.locator('#plan-sheet .pw-task', { hasText: 'Color pass' }).first().dragTo(p.locator('.zm-shelf'));
     await sleep(900);
     const r = await task(p, 'Color pass');
     assert.equal(r.day, null);
@@ -235,7 +236,7 @@ try {
   await check('the Year lists each month’s lines and takes a dropped line', async () => {
     const { id } = await task(p, 'Color pass');
     await p.evaluate(async (id) => { const t = window.__plan.today; await window.__plan.applyWhen([id], { span: { kind: 'month', start: `${t.slice(0, 7)}-01` } }, 'month'); }, id);
-    await p.locator('.ah-year').click();
+    await p.keyboard.press('1'); // out to the Year
     await p.waitForSelector('.yr-month');
     assert.ok((await p.locator('.yr-month .yr-line', { hasText: 'Color pass' }).count()) >= 1, 'the month’s line is in its month');
     await p.locator('.yr-month .yr-line', { hasText: 'Color pass' }).first().dragTo(p.locator('.yr-later'));
@@ -321,7 +322,7 @@ try {
   await check('phone: the Month fits the screen', async () => {
     await ph.locator('.zm-stop[data-stop="month"]').tap();
     await at(ph, 'month');
-    await ph.waitForSelector('.mo-weeks');
+    await ph.waitForSelector('#plan-sheet .pm-grid.dots');
     assert.ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   });
 
