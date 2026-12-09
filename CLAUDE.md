@@ -73,6 +73,8 @@ republish the app.
   (`tests/nosync.mjs`), because the checks' build has the Supabase settings.
   Shared helpers: `tests/kit.mjs` (`serve`), `tests/outliner-kit.mjs`,
   `tests/pagefirst.mjs`.
+- The app reads the real clock, so a test that needs a coming date (a shoot
+  day, a deadline) works it out from today; a fixed date breaks once it passes.
 - Don't give a row the class `now`: `src/now.css` gives `.now` a full-screen
   min-height on a phone.
 - Esc pressed outside text zooms out on the ruler, so close a panel with its
