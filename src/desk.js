@@ -42,33 +42,27 @@ export const closedLine = (text) => /^\s*closed:/i.test(String(text || ''));
 // The "thread closed" tag and the filter can be switched off under Look.
 const showClosed = () => true;
 
+const trailOf = (t, n = 60) => { const s = t.join(' › '); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+
 // A project's next step: the first open task on its Steps page, in order
 // (a step's own steps count, in the order they're written). null: none.
+// Each comes with its group trail (the lines it's written under), as .trail.
 export async function nextStep(worldId) {
-  const walk = async (parent, depth = 0) => {
-    const kids = (await children(parent)).filter((r) => r.kind === 'line' && !r.deleted && !isTrashed(r)).sort((a, b) => (a.sort || 0) - (b.sort || 0));
-    for (const r of kids) {
-      const t = taskOf(r);
-      if (t && !r.fields?.done && String(r.text || '').trim()) return r;
-      if (depth < 6 && !r.fields?.done) { const under = await walk(r.id, depth + 1); if (under) return under; }
-    }
-    return null;
-  };
-  return walk(`steps-${worldId}`);
+  return (await nextSteps(worldId, 0))[0] || null;
 }
-// A project's next few open steps, in order (the Desk in the zoom shows two).
+// A project's next few open steps, in outline order (the Desk in the zoom shows two).
 export async function nextSteps(worldId, n = 2) {
   const out = [];
-  const walk = async (parent, depth = 0) => {
+  const walk = async (parent, depth, trail) => {
     const kids = (await children(parent)).filter((r) => r.kind === 'line' && !r.deleted && !isTrashed(r)).sort((a, b) => (a.sort || 0) - (b.sort || 0));
     for (const r of kids) {
       if (out.length > n) return;
       const t = taskOf(r);
-      if (t && !r.fields?.done && String(r.text || '').trim()) out.push(r);
-      else if (depth < 6 && !r.fields?.done) await walk(r.id, depth + 1);
+      if (t && !r.fields?.done && String(r.text || '').trim()) out.push({ ...r, trail });
+      else if (depth < 8 && !r.fields?.done) await walk(r.id, depth + 1, [...trail, String(r.text || '').replace(/\s+/g, ' ').trim()].filter(Boolean));
     }
   };
-  await walk(`steps-${worldId}`);
+  await walk(`steps-${worldId}`, 0, []);
   return out;
 }
 const PACIFIC = 'America/Los_Angeles';
@@ -605,6 +599,8 @@ export class DeskPage {
       b.dataset.task = r.id;
       const t = taskOf(r);
       b.append(make('i', 'zd-ring'), make('span', 'zd-step-t', r.text), make('span', 'zd-when', t ? chipLabel(t) : ''));
+      // Its group, faintly under it ("Story › Anime test 1").
+      if (r.trail?.length) b.append(make('span', 'st-trail zd-trail', trailOf(r.trail)));
       b.title = 'Open it';
       b.addEventListener('click', (e) => { e.stopPropagation(); this.openLine ? this.openLine(r.id) : this.open(r.id); });
       list.append(b);

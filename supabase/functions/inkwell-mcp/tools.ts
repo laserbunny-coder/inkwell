@@ -638,6 +638,7 @@ TOOLS.push(
         text: str("What to do, short. #tags and [[Page title]] links work. A time at the end (\"1h 30m\") is read as the estimate."),
         to: str("Where it lives: a project or world id (its Steps page), a page or outline piece id, or a date or \"today\" for that daily page. Defaults to the Tasks page."),
         under_line_id: str("Nest it under this line on that page."),
+        under: str("Same as under_line_id: a heading's line id on that page (from read, or a task's group in list_tasks). On a project's Steps page this files the step into that group."),
         notes: { ...LINES, description: "Lines under the task, such as a short summary of where it came from." },
         link: str("A web address it came from (a Claude chat, an HQ task…): added as a line under it."),
         ...TASK_FIELDS,
@@ -2637,7 +2638,7 @@ function ruleArg(v: unknown, day: string): RepeatRule | null | undefined {
   return rule;
 }
 
-type Placed = { row: Entry; task: Task; where: string; world: Entry | null; root: Entry | null };
+type Placed = { row: Entry; task: Task; where: string; world: Entry | null; root: Entry | null; trail?: string[] };
 /** Every task with where it lives; ones inside something in the Trash are left out. */
 async function placedTasks(db: Db, shape: Shape, today: string): Promise<Placed[]> {
   const rows = (await db.tasks()).filter((r) => r.kind === "line" && !gone(r) && taskOf(r.fields) && !r.fields?.mirror);
@@ -2655,17 +2656,19 @@ async function placedTasks(db: Db, shape: Shape, today: string): Promise<Placed[
   for (const r of rows) {
     let root: Entry | null = null;
     let ok = true;
+    const trail: string[] = [];
     let x = at(r.parent_id);
     for (let i = 0; x && i < 60; i++) {
       if (gone(x)) { ok = false; break; }
       if (["day", "page", "chapter", "project", "world"].includes(x.kind)) { root = x; break; }
+      if (x.kind === "line" && (x.text || "").trim()) trail.unshift(x.text.trim());
       x = at(x.parent_id);
     }
     if (!ok || !root) continue;
     if (root.kind === "day") { out.push({ row: r, task: taskOf(r.fields)!, where: `Daily page ${root.title || root.id.slice(4)}`, world: null, root }); continue; }
     if (!shape.byId.has(root.id)) continue; // in the Trash
     const t = taskOf(r.fields)!;
-    out.push({ row: r, task: isRepeat(t) ? { ...t, day: dueDay(t, today) } : t, where: shape.where(root) || root.title, world: shape.worldOf(root), root });
+    out.push({ row: r, task: isRepeat(t) ? { ...t, day: dueDay(t, today) } : t, where: shape.where(root) || root.title, world: shape.worldOf(root), root, ...(trail.length ? { trail } : {}) });
   }
   return out;
 }
@@ -2682,7 +2685,7 @@ function taskOutOf(p: Placed, tz: string | null, on?: string) {
     ...(isRepeat(t) ? { repeats: repeatWord(t.repeat), ...(t.habit ? { habit: true } : {}), times_done: (t.did ?? []).length } : {}),
     ...(t.run ? { timer_running: true } : {}),
     ...(!mine(t) ? { owner: t.owner } : {}),
-    where: p.where, ...(p.world ? { project: p.world.title, project_id: p.world.id } : {}),
+    where: p.where, ...(p.trail?.length ? { group: p.trail.join(" › ") } : {}), ...(p.world ? { project: p.world.title, project_id: p.world.id } : {}),
     ...(who(p.row) ? { by: who(p.row) } : {}),
     link: `${APP}?open=${encodeURIComponent(p.row.id)}`,
   };
@@ -2828,8 +2831,9 @@ async function addTask(args: Record<string, unknown>, db: Db) {
     } else throw new Bad(`${JSON.stringify(target.title)} isn't a project, page, daily page or outline piece; tasks go there.`);
   }
   let parentId = home.id;
-  if (args.under_line_id !== undefined && args.under_line_id !== null && args.under_line_id !== "") {
-    const under = await one(db, args.under_line_id, "under_line_id");
+  const underId = args.under_line_id ?? args.under;
+  if (underId !== undefined && underId !== null && underId !== "") {
+    const under = await one(db, underId, "under_line_id");
     if (under.kind !== "line") throw new Bad("under_line_id must be a line (ids come from read).");
     let x: Entry | undefined = under;
     for (let i = 0; x && x.id !== home.id && i < 40; i++) x = x.parent_id ? (await db.get([x.parent_id]))[0] : undefined;

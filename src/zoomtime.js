@@ -9,6 +9,7 @@
 //
 // Also here: the Not planned shelf, opened from the top line's count.
 
+import { byProjectGroup, shelfOpen, setShelfOpen } from './steps.js';
 import { make } from './dom.js';
 import { media } from './device.js';
 import { addDays, weekOf, isoOf, spanOf, dateOf } from './tasks.js';
@@ -345,8 +346,30 @@ export class Shelf {
     head.append(make('h2', '', `Not planned · ${list.length}`), close);
     const hint = make('p', 'zm-shelf-p', `${hover.matches ? 'Drag a line onto a day, a week or a ruler stop.' : 'Hold a line and slide it onto a day or a ruler stop.'} The + puts it in ${sayTime(into, plan.today).replace(/^(Any|Sometime|Today|Tomorrow|Not)\b/, (c) => c.toLowerCase())}.`);
     const box = make('div', 'zm-shelf-list');
-    for (const i of list) {
-      const r = make('div', 'zm-shelf-row');
+    // By project, then its groups folded with how many are open (Dec 2026).
+    const open = shelfOpen();
+    const rows = [];
+    for (const p of byProjectGroup(list)) {
+      rows.push({ head: p.title });
+      for (const i of p.loose) rows.push({ i });
+      for (const g of p.groups) {
+        rows.push({ g, on: open.has(g.key) });
+        if (open.has(g.key)) for (const i of g.items) rows.push({ i, deep: true });
+      }
+    }
+    for (const x of rows) {
+      if (x.head) { box.append(make('div', 'zm-shelf-g', x.head)); continue; }
+      if (x.g) {
+        const f = make('button', `zm-shelf-fold${x.on ? ' open' : ''}`);
+        f.type = 'button';
+        f.setAttribute('aria-expanded', String(x.on));
+        f.append(make('span', 'zm-shelf-tri', x.on ? '▾' : '▸'), make('span', 'zm-shelf-gn', x.g.name), make('span', 'zm-shelf-n', String(x.g.items.length)));
+        f.addEventListener('click', (e) => { e.stopPropagation(); setShelfOpen(x.g.key, !x.on); this.draw(); });
+        box.append(f);
+        continue;
+      }
+      const i = x.i;
+      const r = make('div', `zm-shelf-row${x.deep ? ' in-group' : ''}`);
       r.dataset.task = i.row.id;
       r.dataset.move = '1';
       if (hover.matches) r.draggable = true;

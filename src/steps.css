@@ -85,3 +85,18 @@ body:has(.notebook.nb-steps) .outline-bar:not(.in-plan) .bar-steps { display: in
 .st-pl-fold:hover { background: var(--tint); color: var(--ink); }
 .st-pl-notelist { list-style: none; margin: 0 0 4px 27px; padding: 0; font: 13.5px/1.5 var(--ui); color: var(--muted); }
 .st-pl-notelist li::before { content: '– '; color: var(--faint); }
+
+/* Not planned (Week, Year, the shelf): a project's groups folded, with counts. */
+.pw-np-fold, .zm-shelf-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; color: var(--ink); font: 13.5px var(--ui); text-align: left; padding: 6px 6px; min-height: 34px; border-radius: 7px; cursor: pointer; }
+.pw-np-fold:hover, .zm-shelf-fold:hover { background: var(--raise, var(--tint)); }
+.pw-np-tri, .zm-shelf-tri { color: var(--muted); font-size: 11px; width: 12px; flex: none; }
+.pw-np-gn, .zm-shelf-gn { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pw-np-n, .zm-shelf-n { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pw-task.in-group { margin-left: 18px; }
+.zm-shelf-row.in-group { padding-left: 18px; }
+.zm-shelf-g { margin: 12px 6px 2px; color: var(--muted); font: 11.5px var(--ui); letter-spacing: .02em; }
+.zm-shelf-g:first-child { margin-top: 0; }
+
+/* A step's group, faintly under it (Next step on the home, the Desk). */
+.st-trail { display: block; font: 12.5px/1.35 var(--ui); color: var(--faint); margin-top: 2px; }
+.zd-step .zd-trail { grid-column: 2 / -1; margin-top: -6px; }
