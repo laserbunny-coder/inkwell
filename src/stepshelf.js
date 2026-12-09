@@ -14,7 +14,11 @@
 //     heading, or a step with lines under it); loose steps first, in "Steps".
 // Inside a column it's the Steps outline (circle = step, plain = heading, any
 // depth, done ones and notes left out). A step on a day stays here with a
-// rust day pill; a loose one has a dashed pill ("This week").
+// rust day pill; a loose one has a dashed pill ("This week"). A pill whose
+// day has passed is drawn hollow (late). A tap on any pill opens its menu:
+// show it, Today, Tomorrow, a day this week, another time, off its day,
+// Delete. "N from past days" above the columns clears them all at once.
+// Delete (the key) takes the step under the mouse or the one focused.
 //
 // Keys in a line: Enter (new step below), Tab / Shift + Tab (nest / take it
 // back out), Ctrl + Shift + Enter (step ⇄ heading, no day), Backspace on an
@@ -30,12 +34,14 @@ import { children, getEntry, putEntries, isTrashed } from './db.js';
 import { entry, newId, tagsIn } from './model.js';
 import { trash, restore } from './trash.js';
 import { GAP, bySort } from './order.js';
-import { stepsPage, taskOf, looseWord, spanOf, dateOf, plainLine, addTask, savePlanSettings } from './tasks.js';
+import { stepsPage, taskOf, looseWord, spanOf, dateOf, plainLine, addTask, savePlanSettings, addDays, weekOf } from './tasks.js';
 
 const hover = media('mouse');
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private */ } };
 const dayPill = (iso) => { const d = dateOf(iso); return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`; };
+const ago = (iso, today) => { const n = Math.round((dateOf(today) - dateOf(iso)) / 864e5); return n === 1 ? 'yesterday' : `${n} days ago`; };
+const longDay = (iso) => dateOf(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const LOOSE = 'sf-loose';
 const ROOT = 'root';
 
@@ -208,7 +214,16 @@ export class StepShelf {
     box2.checked = hideOnDay();
     box2.addEventListener('change', () => { setHide(box2.checked); this.calm(); this.plan.redraw(); });
     hide.append(box2, document.createTextNode(' Hide steps already on a day'));
-    bar.append(crumbs, make('span', 'sf-sp'), hide);
+    bar.append(crumbs, make('span', 'sf-sp'));
+    const late = this.lateSteps();
+    if (late.length) {
+      const lb = make('button', 'sf-late', `${late.length} from past days`);
+      lb.type = 'button';
+      lb.dataset.sf = 'late';
+      lb.title = 'Steps put on a day that has passed and never done: move them, take them off, or delete them';
+      bar.append(lb);
+    }
+    bar.append(hide);
     const cols = make('div', 'sf-cols');
     for (const c of this.columns()) cols.append(this.column(c));
     if (this.zoom === ROOT) {
@@ -354,13 +369,20 @@ export class StepShelf {
     if (n.kind === 'line' && n.step) {
       const t = this.task(n);
       if (t?.day) {
-        const p = make('button', 'sf-pill', dayPill(t.day));
+        const late = t.day < this.plan.today;
+        const p = make('button', `sf-pill${late ? ' late' : ''}`, dayPill(t.day));
         p.type = 'button';
-        p.dataset.sf = 'jump';
+        p.dataset.sf = 'when';
         p.dataset.day = t.day;
-        p.title = `On ${dateOf(t.day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: show it`;
+        p.title = `On ${dateOf(t.day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${late ? ` (${ago(t.day, this.plan.today)})` : ''}: move it, take it off, or delete it`;
         meta.append(p);
-      } else if (spanOf(t)) meta.append(make('span', 'sf-pill loose', looseWord(t, this.plan.today)));
+      } else if (spanOf(t)) {
+        const p = make('button', 'sf-pill loose', looseWord(t, this.plan.today));
+        p.type = 'button';
+        p.dataset.sf = 'when';
+        p.title = 'Move it to a day, take it off, or delete it';
+        meta.append(p);
+      }
     }
     parts.push(meta);
     if ((n.kind === 'line' && n.kids.length) || n.kind === 'world' || (n.kind === 'area' && !head)) {
@@ -428,6 +450,8 @@ export class StepShelf {
       this.menu(r.dataset.sid, r, { left: e.clientX, top: e.clientY });
     });
     box.addEventListener('keydown', (e) => this.key(e));
+    // The step under the mouse, so Delete can take it without a click first.
+    box.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') this.under = e.target.closest?.('.sf-li > .sf-row[data-sid]') || null; });
     box.addEventListener('input', (e) => {
       const ed = e.target.closest?.('[data-ed]');
       if (ed) this.typed(ed);
@@ -466,6 +490,8 @@ export class StepShelf {
     if (a === 'zoom') return this.zoomTo(b.dataset.sid);
     if (a === 'fold') { const n = this.node(id); setFold(id, !this.isOpen(n)); this.calm(); return this.plan.redraw(); }
     if (a === 'jump') { e.stopPropagation(); return this.plan.jumpTo(b.dataset.day, id); }
+    if (a === 'when') { e.stopPropagation(); this.calm(); return this.whenMenu(id, b); }
+    if (a === 'late') { e.stopPropagation(); this.calm(); return this.lateMenu(b); }
     if (a === 'tick') { const i = this.item(id); if (i) return this.plan.tick(i, !isDone(i.row)); return; }
     if (a === 'newarea') return this.addArea();
     if (a === 'loosecolour') return popMenu(b, [{ note: 'Tasks not in a project' }, { el: swatches(this.plan.looseColour, (c) => this.setLooseColour(c), { none: true }) }]);
@@ -577,7 +603,14 @@ export class StepShelf {
       const d = Number(e.code.slice(5));
       return this.plan.dayKey(n.id, d);
     }
-    if (!ed) return;
+    if (!ed) {
+      // Delete on a focused step (its pill, its ring): to the Trash, with Undo.
+      if (k === 'Delete' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        if (this.delHovered()) return done();
+        if (n.kind === 'line' && !this.theirs(n)) { done(); return this.remove(n); }
+      }
+      return;
+    }
     if (k === 'Escape') { done(); ed.blur(); return; }
     if (k === 'Enter' && e.ctrlKey && e.shiftKey) { done(); await this.save(ed); return this.toggleStep(n); }
     if (k === 'Enter' && !e.ctrlKey && !e.altKey) {
@@ -802,7 +835,9 @@ export class StepShelf {
   async remove(n) {
     if (this.theirs(n)) { this.plan.hooks.toast?.('That’s Nate’s step: it stays on the board for him'); return; }
     if (n.kind === 'line' && n.step && this.item(n.id)) {
-      const prev = this.prevVisible(n);
+      // From its words (Ctrl + Shift + Backspace) the caret goes up a line; from the mouse or a menu it stays out of text.
+      const typingIn = !!document.activeElement?.closest?.(`[data-sid="${CSS.escape(n.id)}"]`)?.isContentEditable || document.activeElement?.dataset?.ed === n.id;
+      const prev = typingIn ? this.prevVisible(n) : null;
       this.plan.renaming = false;
       const ok = await this.plan.remove([this.item(n.id)]);
       if (ok && prev) this.focus(prev, 'end');
@@ -838,6 +873,82 @@ export class StepShelf {
     this.pushUndo(rows);
     const run = this.plan.lastUndo;
     this.plan.hooks.toast?.(text, { label: 'Undo', run: async () => { await run(); this.plan.hooks.toast?.('Put back as it was'); } });
+  }
+
+  // ---------- days that passed ----------
+
+  // Delete with nothing picked on the week: the step under the mouse here.
+  delHovered() {
+    const r = this.under;
+    if (!r?.isConnected || !r.matches(':hover')) return false;
+    const n = this.node(r.dataset.sid);
+    if (!n || n.kind !== 'line' || this.theirs(n)) return false;
+    this.remove(n);
+    return true;
+  }
+
+  // Open steps (in what the shelf shows now) on a day before today.
+  lateSteps() {
+    const out = [];
+    const today = this.plan.today;
+    const walk = (list) => {
+      for (const k of list) {
+        if (k.kind === 'line' && k.step && !isDone(k.row) && !this.theirs(k)) { const d = this.task(k)?.day; if (d && d < today) out.push(k); }
+        walk(k.kids);
+      }
+    };
+    const z = this.node(this.zoom) || this.root;
+    if (z) walk(z.kids);
+    return out;
+  }
+
+  // Moves steps to a day (null: off their day), as one change with Undo.
+  async moveSteps(ids, day) {
+    if (!day) return this.plan.applyWhen(ids, null, '');
+    const word = day === this.plan.today ? 'today' : day === addDays(this.plan.today, 1) ? 'tomorrow' : longDay(day);
+    return this.plan.applyWhen(ids, { day }, word);
+  }
+
+  // A tap on a day pill (or a "This week" one).
+  whenMenu(id, anchor) {
+    const n = this.node(id);
+    if (!n || n.kind !== 'line') return;
+    if (this.theirs(n)) { this.plan.hooks.toast?.('That’s Nate’s step: it stays as he has it'); return; }
+    const t = this.task(n);
+    const today = this.plan.today;
+    const tomorrow = addDays(today, 1);
+    const items = [];
+    if (t?.day) items.push({ note: `On ${longDay(t.day)}${t.day < today ? ` · ${ago(t.day, today)}` : ''}`, plain: true }, { label: 'Show it', run: () => this.plan.jumpTo(t.day, id) }, 'sep');
+    else items.push({ note: looseWord(t, today), plain: true });
+    items.push({ label: 'Today', off: t?.day === today, run: () => this.moveSteps([id], today) });
+    items.push({ label: 'Tomorrow', off: t?.day === tomorrow, run: () => this.moveSteps([id], tomorrow) });
+    const week = weekOf(this.plan.tab === 'week' && this.plan.week ? this.plan.week : today).filter((d) => d >= today);
+    if (week.length) items.push({ label: 'A day this week', sub: week.map((d) => ({ label: `${longDay(d)}${d === today ? ' · Today' : ''}`, current: d === t?.day, run: () => this.moveSteps([id], d) })) });
+    items.push({ label: 'Another time…', run: () => this.plan.pickWhenFor([id], { anchor }) });
+    items.push('sep', { label: 'Take it off its day', keys: 'Alt + 0', run: () => this.moveSteps([id], null) });
+    items.push({ label: 'Delete', danger: true, keys: 'Delete', run: () => this.remove(n) });
+    popMenu(anchor, items);
+  }
+
+  // "N from past days": all of them at once.
+  lateMenu(anchor) {
+    const late = this.lateSteps();
+    if (!late.length) return;
+    const ids = late.map((k) => k.id);
+    const many = late.length === 1 ? 'it' : `all ${late.length}`;
+    popMenu(anchor, [
+      { note: `${late.length === 1 ? 'One step' : `${late.length} steps`} on days that have passed, not done`, plain: true },
+      { label: `Move ${many} to today`, run: () => this.moveSteps(ids, this.plan.today) },
+      { label: `Take ${many} off their days`, run: () => this.moveSteps(ids, null) },
+      { label: 'One by one…', sub: late.slice(0, 40).map((k) => ({ label: `${dayPill(this.task(k).day)} · ${(textOf(k.row) || 'Untitled').slice(0, 48)}`, run: () => { const el = this.el?.querySelector(`[data-sid="${CSS.escape(k.id)}"] .sf-pill`); if (el) { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); this.whenMenu(k.id, el); } else this.whenMenu(k.id, anchor); } })) },
+      'sep',
+      { label: `Delete ${many}`, danger: true, run: async () => {
+        if (late.length > 1 && !(await ask({ title: `Delete ${late.length} steps?`, body: 'They go to the Trash. Undo brings them all back.', ok: 'Delete', danger: true }))) return;
+        const list = ids.map((x) => this.item(x)).filter(Boolean);
+        if (list.length) return this.plan.remove(list);
+        for (const k of late) await this.remove(k);
+      } },
+    ]);
   }
 
   // ---------- the menu ----------

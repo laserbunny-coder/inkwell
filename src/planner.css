@@ -118,7 +118,11 @@
 .sf-crumb { color: var(--faint); font-size: 11.5px; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 .sf-pill { border: 0; border-radius: 99px; padding: 1px 7px; background: var(--accent); color: var(--bg); font: 500 11.5px var(--ui); white-space: nowrap; cursor: pointer; }
 .sf-pill:hover { filter: brightness(1.1); }
-.sf-pill.loose { background: none; color: var(--muted); border: 1px dashed var(--faint); padding: 0 6px; cursor: default; }
+.sf-pill.loose { background: none; color: var(--muted); border: 1px dashed var(--faint); padding: 0 6px; }
+.sf-pill.late { background: none; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sf-late { border: 0; border-radius: 99px; padding: 3px 10px; background: none; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font: 500 12.5px var(--ui); cursor: pointer; }
+.sf-late:hover { background: var(--tint); }
+@media (pointer: coarse) { .sf-pill { padding: 4px 9px; } .sf-pill.loose { padding: 3px 8px; } .sf-late { padding: 7px 12px; } }
 .sf-zoom, .sf-fold { position: absolute; top: 3px; width: 24px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
 .sf-zoom { right: 26px; font-size: 15px; opacity: 0; }
 .sf-fold { right: 1px; font-size: 11px; }
