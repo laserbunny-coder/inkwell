@@ -427,6 +427,12 @@ try {
   });
 
   await check('phone 390px: the running order fits, the tick is easy to hit', async () => {
+    // The phone is another device that pulls once, at start: open it only
+    // after the pickup and the Undo above have reached the cloud.
+    for (let i = 0; !(table.get('sd_1')?.fields?.shots || []).length || (table.get('sd_1')?.fields?.skip || []).length; i++) {
+      if (i > 150) throw new Error('the shoot day never synced');
+      await sleep(100);
+    }
     const back = await onPhone();
     await openDay();
     await until(() => document.querySelectorAll('.pd-run-row').length === 4); // the pickup shot came over too
