@@ -62,7 +62,13 @@ put({ id: 'sh_b', kind: 'shot', parent_id: 'pp_s1', sort: 2048, text: 'The bell'
 put({ id: 'sh_c', kind: 'shot', parent_id: 'pp_s3', sort: 1024, text: 'The key', fields: { n: 1, piece: 'pr_salt', framing: 'Close-up', from: 'pp_s4', to: 'pp_s4' } });
 put({ id: 'pg_office', kind: 'page', parent_id: 'wd_sr', title: 'Starlite office', sort: 3, fields: { element: { type: 'location' } } });
 put({ id: 'bd-pp_s1', kind: 'breakdown', parent_id: 'pp_s1', fields: { add: ['pg_june', 'pg_clerk', 'pg_office'], drop: [], piece: 'pr_salt' } });
-put({ id: 'sd_1', kind: 'shootday', parent_id: 'pr_salt', fields: { date: '2026-12-05', call: '18:00', place: 'Starlite Motel', scenes: ['pp_s1'] } });
+// The shoot day is always a week ahead of the real today, so "the next shoot
+// day" stays in the future whenever the tests run.
+const SHOOT = new Date(Date.now() + 7 * 86400000);
+const SHOOT_DATE = `${SHOOT.getFullYear()}-${String(SHOOT.getMonth() + 1).padStart(2, '0')}-${String(SHOOT.getDate()).padStart(2, '0')}`;
+const SHOOT_MON = SHOOT.toLocaleDateString('en-US', { month: 'short' });
+const SHOOT_LONG = SHOOT.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+put({ id: 'sd_1', kind: 'shootday', parent_id: 'pr_salt', fields: { date: SHOOT_DATE, call: '18:00', place: 'Starlite Motel', scenes: ['pp_s1'] } });
 // A generated reel in the same world.
 put({ id: 'pr_gen', kind: 'project', parent_id: 'wd_sr', title: 'Salt Road teaser', area_id: 'area-film', sort: 2, fields: { type: 'screenplay', woven: true, stage: 'Generating', stageSet: 'ai' } });
 put({ id: 'ac_g', kind: 'act', parent_id: 'pr_gen', title: 'Screenplay', sort: 1 });
@@ -176,7 +182,7 @@ try {
   await check('a line ticks when nothing is missing; it folds away', async () => {
     // The second scene goes on the day, from the day's form.
     await make('pr_salt', 'days');
-    await p.locator('.pd-days .chip', { hasText: 'Dec' }).first().click();
+    await p.locator('.pd-days .chip', { hasText: SHOOT_MON }).first().click();
     await p.click('.pd-day-plan');
     await p.locator('.pd-daypick .chip', { hasText: 'Room nine' }).click();
     await dbUntil('sd_1', "x.fields.scenes.includes('pp_s3')");
@@ -316,7 +322,7 @@ try {
 
   await check('the Shooting door opens the next shoot day as its running order, by place', async () => {
     await openDay();
-    assert.match(await p.locator('.pd-day-date').innerText(), /Saturday, December 5/);
+    assert.ok((await p.locator('.pd-day-date').innerText()).includes(SHOOT_LONG));
     assert.match(await p.locator('.pd-day-where').innerText(), /Starlite Motel · call 6:00 pm/);
     assert.deepEqual(await places(), ['Starlite office', 'Room nine']);
     assert.deepEqual(await runIds(), ['sh_a', 'sh_b', 'sh_c']);
@@ -421,6 +427,12 @@ try {
   });
 
   await check('phone 390px: the running order fits, the tick is easy to hit', async () => {
+    // The phone is another device that pulls once, at start: open it only
+    // after the pickup and the Undo above have reached the cloud.
+    for (let i = 0; !(table.get('sd_1')?.fields?.shots || []).length || (table.get('sd_1')?.fields?.skip || []).length; i++) {
+      if (i > 150) throw new Error('the shoot day never synced');
+      await sleep(100);
+    }
     const back = await onPhone();
     await openDay();
     await until(() => document.querySelectorAll('.pd-run-row').length === 4); // the pickup shot came over too

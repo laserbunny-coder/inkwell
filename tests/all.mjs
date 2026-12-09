@@ -1,6 +1,7 @@
 // Runs the test files one after another (npm test), or one share of them:
 // `node tests/all.mjs 2/3` runs the second of three shares, so three
-// machines can each take a third at once. Shares are balanced by how long
+// machines can each take a third at once. Names run only those files:
+// `node tests/all.mjs now desk` (or `npm test -- now desk`, which builds first). Shares are balanced by how long
 // each file takes; a new file without a time counts as 20 seconds.
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -19,7 +20,11 @@ const HELPERS = new Set(['all', 'kit', 'nosync', 'pagefirst', 'outliner-kit']);
 const names = [...Object.keys(FILES), ...readdirSync('tests').filter((f) => f.endsWith('.mjs') && !HELPERS.has(f.slice(0, -4))).map((f) => f.slice(0, -4)).filter((n) => !(n in FILES)).sort()]
   .filter((n) => readdirSync('tests').includes(`${n}.mjs`));
 
-const [part, parts] = (process.argv[2] || '1/1').split('/').map(Number);
+const args = process.argv.slice(2);
+const picked = args.filter((a) => !/^\d+\/\d+$/.test(a)).map((a) => a.replace(/^tests\//, '').replace(/\.mjs$/, ''));
+const unknown = picked.filter((n) => !names.includes(n));
+if (unknown.length) { console.log(`No test file named ${unknown.join(', ')} in tests/.`); process.exit(1); }
+const [part, parts] = (args.find((a) => /^\d+\/\d+$/.test(a)) || '1/1').split('/').map(Number);
 // The longest files go first, each to the share with the least so far.
 const loads = Array.from({ length: parts }, () => ({ secs: 0, files: [] }));
 for (const name of [...names].sort((a, b) => (FILES[b] || 20) - (FILES[a] || 20))) {
@@ -28,7 +33,7 @@ for (const name of [...names].sort((a, b) => (FILES[b] || 20) - (FILES[a] || 20)
   least.files.push(name);
 }
 const mine = new Set(loads[part - 1].files);
-const run = names.filter((n) => mine.has(n));
+const run = picked.length ? names.filter((n) => picked.includes(n)) : names.filter((n) => mine.has(n));
 if (parts > 1) console.log(`share ${part} of ${parts}: ${run.join(', ')} (about ${loads[part - 1].secs} s)`);
 
 // Every file runs, so one run lists every failure; the share fails at the end.
