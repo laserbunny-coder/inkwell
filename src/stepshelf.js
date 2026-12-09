@@ -453,6 +453,12 @@ export class StepShelf {
   }
 
   async click(e) {
+    // Ctrl + click on a name (Part 4): to the real place (the area in the
+    // Library, the project's home, the line on its Steps page).
+    if ((e.ctrlKey || e.metaKey) && e.target.closest('.sf-tx, .sf-zn')) {
+      const n = this.node(e.target.closest('[data-sid]')?.dataset.sid);
+      if (n && !n.virtual && n.kind !== 'loose') { e.preventDefault(); this.calm(); return this.plan.openShelf(n); }
+    }
     const b = e.target.closest('[data-sf]');
     if (!b) return;
     const a = b.dataset.sf;
