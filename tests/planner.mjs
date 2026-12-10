@@ -475,6 +475,40 @@ try {
     assert.deepEqual(page.errors, []);
   });
 
+  await check('A task added on the Week: Project… on its toast puts it in a project; the line menu moves it again, with Undo', async () => {
+    await week(page);
+    const box = page.locator(`#plan-sheet .pw-day[data-day="${OTHER}"] input[data-add="${OTHER}"]`);
+    await box.click();
+    await box.fill('Edit the gallery photos');
+    await box.press('Enter');
+    const toast = page.locator('.toast button', { hasText: 'Project…' });
+    await toast.waitFor();
+    const id = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('writing'); r.onsuccess = () => { const q = r.result.transaction('entries').objectStore('entries').getAll(); q.onsuccess = () => res(q.result.find((x) => x.text === 'Edit the gallery photos')?.id); }; }));
+    assert.equal((await get(page, id)).parent_id, 'page-tasks');
+    await toast.click();
+    await page.locator('.pop-menu .pop-item', { hasText: 'Camping' }).waitFor();
+    const notes = (await page.locator('.pop-menu .pop-note').allTextContents()).map((x) => x.trim());
+    assert.ok(notes.includes('Filmmaking') && notes.includes('Personal'), notes.join('|'));
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/project-menu.png` });
+    await page.locator('.pop-menu .pop-item', { hasText: 'Camping' }).click();
+    await page.waitForFunction(async (x) => true, id);
+    await settle(page);
+    assert.equal((await get(page, id)).parent_id, 'steps-wd_camp');
+    assert.equal((await get(page, id)).fields.task.day, OTHER, 'keeps its day');
+    // Picked on the Week (right-click, or hold on a phone): Project… on the bar.
+    await page.locator(`#plan-sheet .pw-task[data-task="${id}"]`).click({ button: 'right' });
+    await page.locator('.zm-movebar [data-mb="proj"]').click();
+    await page.locator('.pop-menu .pop-item', { hasText: 'The Ninja Bunch' }).click();
+    await settle(page);
+    assert.equal((await get(page, id)).parent_id, 'steps-wd_nb');
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('Control+z');
+    await settle(page);
+    assert.equal((await get(page, id)).parent_id, 'steps-wd_camp', 'Undo puts it back');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(page.errors, []);
+  });
+
   await check('One column: the days as a list on top, the shelf under them', async () => {
     await page.locator('[data-act="one-column"]').click();
     await settle(page);

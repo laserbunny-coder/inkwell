@@ -8,9 +8,10 @@
 import { doubleTaps } from './doubletap.js';
 import { popMenu, askText } from './menu.js';
 import { trash, restore } from './trash.js';
-import { groupWord, loadTasks, dayPlan, weekPlan, planSettings, savePlanSettings, setTask, unTask, tickTask, tookTask, startTimer, stopTimer, addTask, renameTask, arrange, arrangeCarried, weave, plainLine, timed, span, hours, isoOf, addDays, dateOf, weekOf, dayWord, TASKS_PAGE, boardTheirs, ownerOf, stepsPage, stepsHome, moveTask, isStretch, stretchWord, isRepeat, repeatWord, readDays, parseAdd, history, occItem, setRepeat, skipTask, rollTicked, dow, setWhen, whenSnap, whenBack, rankAll, horizon, whenHeadings, whenOf, whenWord, spanOf, taskOf, weekNumber, weekStart, setWeekStart } from './tasks.js';
+import { groupWord, loadTasks, dayPlan, weekPlan, planSettings, savePlanSettings, setTask, unTask, tickTask, tookTask, startTimer, stopTimer, addTask, renameTask, arrange, arrangeCarried, weave, plainLine, timed, span, hours, isoOf, addDays, dateOf, weekOf, dayWord, TASKS_PAGE, ensureHome, tasksHome, boardTheirs, ownerOf, stepsPage, stepsHome, moveTask, isStretch, stretchWord, isRepeat, repeatWord, readDays, parseAdd, history, occItem, setRepeat, skipTask, rollTicked, dow, setWhen, whenSnap, whenBack, rankAll, horizon, whenHeadings, whenOf, whenWord, spanOf, taskOf, weekNumber, weekStart, setWeekStart } from './tasks.js';
 import { pickWhen, currentChoice } from './when.js';
-import { areas } from './library.js';
+import { areas, liveWorlds } from './library.js';
+import { moveEntry } from './move.js';
 import { clockWord } from './calendar.js';
 import { drawCalendar } from './plancal.js';
 import { children, getEntry, isTrashed } from './db.js';
@@ -2160,6 +2161,9 @@ export class Plan {
     input.value = '';
     addTask({ text: title, day, est, repeat, span: loose, order: this.lastOrder(day), home: steps ? stepsHome(this.world) : null }).then(async (rows) => {
       await this.wrote(rows);
+      // Added straight to a plan, it's on the Tasks page: one tap puts it in a project.
+      const line = rows.find((r) => r.kind === 'line' && r.fields?.task);
+      if (!steps && line && !repeat) this.hooks.toast?.(`Added “${clip(title)}” (not in a project)`, { label: 'Project…', run: () => this.projectMenu([line.id], this.sheet.querySelector(`[data-task="${CSS.escape(line.id)}"]`) || input) });
       // One that repeats starts on the first day it lands on: say so when that isn't here.
       const made = rows.at(-1)?.fields?.task;
       if (repeat && made && made.day !== (day || this.today)) this.hooks.toast?.(`${repeatWord(made.repeat)}: the first one is ${dayWord(made.day, this.today) === 'Tomorrow' ? 'tomorrow' : `on ${long(made.day, { weekday: 'long', month: 'short', day: 'numeric' })}`}`);
@@ -2278,12 +2282,56 @@ export class Plan {
         ? { label: 'Make it mine', run: async () => { await this.wrote(await setTask(i.row.id, { owner: null })); this.hooks.toast?.('Yours again: it’s on your day, and on the board as yours'); } }
         : { label: 'Hand to Nate', run: async () => { await this.wrote(await setTask(i.row.id, { owner: 'Nate' })); this.hooks.toast?.('Handed to Nate: it goes on the board as his and leaves your day'); } }] : []),
       'sep',
+      ...(!boardTheirs(i.row, t) && !i.ghost && !i.occ ? [{ label: i.world ? 'Move to another project…' : 'Move to a project…', run: () => this.projectMenu(this.movingIds(i.row.id), anchor, at) }] : []),
       { label: 'Open it where it’s written', run: () => this.hooks.openEntry(i.row.id) },
       ...(this.hooks.beside?.(i.row.id) ? [{ label: 'Open it beside', run: this.hooks.beside(i.row.id) }] : []),
       { label: 'Not a task any more', run: async () => { await this.wrote(await unTask(i.row.id)); this.hooks.toast?.('It’s a plain line again, still where it was written'); } },
       ...(this.canRemove(i) ? ['sep', { label: this.sel?.size > 1 && this.sel.has(i.row.id) ? `Delete ${this.sel.size} tasks` : 'Delete', danger: true, run: () => this.remove(this.sel?.size > 1 && this.sel.has(i.row.id) ? [...this.sel].map((x) => this.item(x)).filter(Boolean) : [i]) }] : [])
     );
     popMenu(anchor, items, at);
+  }
+
+  // Move to a project… (Dec 10, Michael: a task added on the Week had no easy
+  // way into an area or a project). The projects by area, then the Tasks page.
+  async projectMenu(ids, anchor, at) {
+    ids = ids.filter(Boolean);
+    if (!ids.length) return;
+    const [as, ws] = await Promise.all([areas(), liveWorlds()]);
+    const here = ids.length === 1 ? this.item(ids[0])?.world?.id || null : undefined;
+    const items = [{ note: ids.length === 1 ? 'Move it to a project' : `Move ${ids.length} tasks to a project`, plain: true }];
+    const byArea = new Map();
+    for (const w of ws) { const k = w.area_id || ''; if (!byArea.has(k)) byArea.set(k, []); byArea.get(k).push(w); }
+    const put = (list) => list.sort((a, b) => (a.sort || 0) - (b.sort || 0) || String(a.title).localeCompare(b.title)).forEach((w) => items.push({ label: w.title || 'Untitled', current: w.id === here, run: () => this.intoProject(ids, w) }));
+    for (const a of as) { const list = byArea.get(a.id); if (!list?.length) continue; items.push({ note: a.title || 'Untitled' }); put(list); byArea.delete(a.id); }
+    const rest = [...byArea.values()].flat();
+    if (rest.length) { items.push({ note: 'No area' }); put(rest); }
+    items.push('sep', { label: 'Not in a project (the Tasks page)', current: here === null, run: () => this.intoProject(ids, null) });
+    popMenu(anchor || document.body, items, at);
+  }
+
+  // Moves lines (and what's under them) to the end of a project's Steps, with Undo.
+  async intoProject(ids, w) {
+    const home = w ? stepsHome(w) : tasksHome();
+    await ensureHome(home);
+    const back = [];
+    for (const id of ids) {
+      let r = await getEntry(id);
+      if (!r) continue;
+      // Where it was: its page or day (a nested line comes back to the end of it).
+      let root = r;
+      for (let n = 0; root && n < 60 && !['page', 'day', 'chapter'].includes(root.kind); n++) root = root.parent_id ? await getEntry(root.parent_id) : null;
+      if (root?.id === home.id) continue;
+      if (await moveEntry(id, home.id)) back.push({ id, to: root?.id });
+    }
+    if (!back.length) return;
+    await this.wrote(await Promise.all(back.map((b) => getEntry(b.id))));
+    const first = await getEntry(back[0].id);
+    const words = back.length === 1 ? `“${clip(first?.text)}”` : `${back.length} tasks`;
+    this.hooks.toast?.(`${words} → ${w ? w.title || 'Untitled' : 'the Tasks page'}`, { label: 'Undo', run: async () => {
+      for (const b of back) if (b.to) await moveEntry(b.id, b.to);
+      await this.wrote(await Promise.all(back.map((b) => getEntry(b.id))));
+      this.hooks.toast?.('Put back where it was');
+    } });
   }
 
   // How often it comes round. It starts from the day it's on (or today).

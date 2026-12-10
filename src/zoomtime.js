@@ -12,7 +12,7 @@
 import { byProjectGroup, shelfOpen, setShelfOpen } from './steps.js';
 import { make } from './dom.js';
 import { media } from './device.js';
-import { addDays, weekOf, isoOf, spanOf, dateOf } from './tasks.js';
+import { addDays, weekOf, isoOf, spanOf, dateOf, boardTheirs } from './tasks.js';
 import { lineName } from './firstlight.js';
 
 const hover = media('mouse');
@@ -277,6 +277,7 @@ export class Pick {
       b('out', `↑ ${t.out ? sayTime(t.out, today, small) : 'Furthest out'}`, 'Ctrl ↑', t.out, 'Further out'),
       b('in', `↓ ${t.in ? sayTime(t.in, today, small) : 'Closest in'}`, 'Ctrl ↓', t.in, 'Closer in'),
       b('open', 'Zoom in', 'Enter', undefined, 'Zoom into it'),
+      b('proj', 'Project…', '', boardTheirs(i.row, i.task) || !!i.occ || !!i.ghost ? null : undefined, 'Move it to a project (or off one)'),
       b('del', 'Delete', 'Del', undefined, 'To the Trash (Undo brings it back)'),
       b('more', '⋯', '', undefined, 'More: When, rename'),
       b('let', '✕', 'Esc', undefined, 'Let go')
@@ -296,6 +297,7 @@ export class Pick {
     if (a === 'prev' || a === 'next' || a === 'out' || a === 'in') return this.go(a);
     if (a === 'open') { const id = this.id; this.drop(); return this.plan.openLine(id); }
     if (a === 'del') return this.del();
+    if (a === 'proj') return this.plan.projectMenu([this.id], el);
     if (a === 'more') { const i = this.plan.item(this.id); if (i) this.plan.menu(i, el); return; }
     if (a === 'let') return this.drop();
   }

@@ -836,6 +836,25 @@ export const stopTimer = (id, now = Date.now()) => change(id, (r) => { withTask(
 // A step added on a project's page lives on that project's Steps page (home).
 export const stepsPage = (worldId) => `steps-${worldId}`;
 export const stepsHome = (world) => ({ id: stepsPage(world.id), title: 'Steps', parent_id: world.id });
+// The page a task goes to (a project's Steps page, or the Tasks page), made
+// (or brought back from the Trash) when it isn't there yet. Rows to write.
+async function homeRows(at, now = Date.now()) {
+  let page = await getEntry(at.id);
+  if (!page || page.deleted) {
+    // A project's Steps page goes after its other pages.
+    const after = at.parent_id ? Math.max(0, ...(await children(at.parent_id)).filter((r) => r.kind === 'page').map((r) => r.sort || 0)) + GAP : 0;
+    return [entry('page', { id: at.id, title: at.title, parent_id: at.parent_id || null, sort: after })];
+  }
+  if (isTrashed(page)) return [{ ...page, fields: { ...page.fields, trashed: null }, updated_at: now }];
+  return [];
+}
+export async function ensureHome(at) {
+  const rows = await homeRows(at);
+  if (rows.length) await putEntries(rows);
+  return rows;
+}
+export const tasksHome = () => ({ id: TASKS_PAGE, title: 'Tasks', parent_id: null });
+
 export async function addTask({ text, day = null, est = null, order = 0, home = null, until = null, mark = null, repeat = null, span: loose = null, for: forId = null, link = null }) {
   const now = Date.now();
   if (repeat) {
@@ -845,15 +864,8 @@ export async function addTask({ text, day = null, est = null, order = 0, home = 
     day = repeat.from;
     until = mark = null;
   }
-  const rows = [];
   const at = home || { id: TASKS_PAGE, title: 'Tasks', parent_id: null };
-  let page = await getEntry(at.id);
-  if (!page || page.deleted) {
-    // A project's Steps page goes after its other pages.
-    const after = at.parent_id ? Math.max(0, ...(await children(at.parent_id)).filter((r) => r.kind === 'page').map((r) => r.sort || 0)) + GAP : 0;
-    page = entry('page', { id: at.id, title: at.title, parent_id: at.parent_id || null, sort: after });
-    rows.push(page);
-  } else if (isTrashed(page)) { page = { ...page, fields: { ...page.fields, trashed: null }, updated_at: now }; rows.push(page); }
+  const rows = await homeRows(at, now);
   const last = (await children(at.id)).filter((r) => r.kind === 'line').at(-1);
   const line = entry('line', {
     id: newId('li'), parent_id: at.id, sort: (last?.sort || 0) + GAP, text, content: text ? [{ type: 'text', text }] : null, tags: tagsIn(text), links: [],
