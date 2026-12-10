@@ -485,10 +485,17 @@ function thoughtBox() {
       await plan?.hooks?.thought?.(text);
     });
     input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeThought(); } });
-    input.addEventListener('blur', () => setTimeout(() => { if (!input.value.trim()) closeThought(); }, 150));
+    // Left empty, it closes. Not in its first moments: opened from the box with a
+    // tap on a phone, the box closing hands the focus back a beat later, which
+    // used to shut the thought box before a word was typed.
+    input.addEventListener('blur', () => {
+      if (Date.now() - (tbox.openedAt || 0) < 800) { setTimeout(() => { if (!tbox.hidden && !document.querySelector('.palette:not([hidden])')) input.focus({ preventScroll: true }); }, 0); return; }
+      setTimeout(() => { if (!input.value.trim()) closeThought(); }, 150);
+    });
     document.body.append(tbox);
   }
   tbox.hidden = false;
+  tbox.openedAt = Date.now();
   body.classList.add('thought-on');
   tbox.querySelector('input').focus();
 }

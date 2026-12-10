@@ -216,13 +216,21 @@ try {
     const mic = await phone.locator('.zm-mic').boundingBox();
     assert.ok(mic.height >= 40, `mic ${mic.height}`);
     await phone.keyboard.press('Control+k');
+    // The box's results load in a moment (CLAUDE.md: wait for data-loaded); tap the command itself.
+    await phone.waitForSelector('.palette[data-loaded]');
     await phone.locator('.palette input').fill('Get it out of your head');
-    await phone.locator('.palette li', { hasText: 'Get it out of your head' }).first().tap();
+    await phone.waitForSelector('.palette[data-loaded]');
+    await phone.locator('.palette li', { hasText: 'Get it out of your head: a thought, filed' }).first().tap();
     const i = phone.locator('#zm-thought-in');
     await i.waitFor();
+    // The tap's own click can land after the box opens and take the focus: type once it's settled.
+    await phone.waitForFunction(() => document.activeElement?.id === 'zm-thought-in' && !document.querySelector('.palette:not([hidden])'));
+    await sleep(200);
     await i.fill('Kenji sings about the dentist');
     await shot(phone, 'phone-out');
     await i.press('Enter');
+    // Filed: the box closes.
+    await i.waitFor({ state: 'hidden' });
     await settle(phone);
     assert.equal(await thing(phone), 'Write the two-minute hook');
     const l = await until(async () => { const x = await line(phone, 'Kenji sings about the dentist'); return x?.fields.thought.state === 'filed' ? x : null; }, 15000);
