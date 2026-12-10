@@ -999,6 +999,7 @@ export class StepShelf {
         items.push('sep', { label: 'Indent', keys: 'Tab', off: !(sibs[i - 1]?.kind === 'line'), run: () => this.indent(n) }, { label: 'Outdent', keys: 'Shift + Tab', off: n.parent?.kind !== 'line', run: () => this.outdent(n) });
         items.push({ label: 'Move up', keys: 'Alt + Shift + Up', off: i <= 0, run: () => this.step(n, -1) }, { label: 'Move down', keys: 'Alt + Shift + Down', off: i >= sibs.length - 1, run: () => this.step(n, 1) });
       }
+      if (!theirs && n.step) items.push('sep', { label: n.parent?.kind === 'loose' ? 'Move to a project…' : 'Move to another project…', run: () => this.plan.projectMenu([n.id], anchor, at) });
       items.push('sep', { label: 'Open', keys: 'Ctrl + click', run: open });
       if (!theirs && plainLine(n.row)) items.push({ label: 'Rename', run: rename });
       if (!theirs && ownerOf(this.task(n))) items.push({ label: 'Make it mine', run: async () => { const was = structuredClone(await getEntry(n.id)); await this.plan.wrote(await setTask(n.id, { owner: null })); this.undoable('Yours now', [was]); } });
