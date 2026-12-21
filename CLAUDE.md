@@ -11,11 +11,11 @@ Windows way (Ctrl + K). He reads results in Pacific time.
 Michael's GitHub account was suspended for a few days in Nov 2026 because about
 ten agents were pushing at once. These limits keep it from happening again.
 They apply to every Claude thread, agent and session that touches this
-repository, and to all of his repositories together, since they share one
-account.
+repository.
 
-- One builder at a time: never run several agents or threads that push to
-  GitHub at once. Build a big feature one part after another.
+- One builder at a time in this repository: never run several agents or threads
+  that push to it at once. Different repositories may push at the same time
+  (Michael, Nov 11). Build a big feature one part after another.
 - Commit in batches, not after every small edit. One pull request per finished
   feature or fix; add follow-up fixes to the open PR instead of opening new ones.
 - Fixing a failing check and re-running it is fine. Re-run a flaky job at most
@@ -38,8 +38,10 @@ GitHub is unavailable. Every GitHub publish must reach Cloudflare too. If the
 `npx wrangler deploy` from Michael's desktop PC, which needs his go.
 
 A newer merge cancels a publish that is still running, so only the last run
-reaches Cloudflare: check the run for the final merge. A red run means nothing
-went live. The `ship` skill (`.claude/skills/ship/`) has the whole finish-a-build
+reaches Cloudflare: check the run for the final merge. When a run is red, see
+which job failed: if a test share or "Publish" failed, nothing went live; if
+only "Publish to Cloudflare" failed, GitHub Pages is updated and Cloudflare is
+not. The `ship` skill (`.claude/skills/ship/`) has the whole finish-a-build
 routine.
 
 ## Copies of the code away from GitHub
