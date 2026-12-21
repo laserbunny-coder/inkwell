@@ -556,7 +556,11 @@ export class Plan {
   async settleParts(day, seq) {
     const parts = {};
     let n = 0;
+    // Only tasks are numbered (arrange gives them 1, 2, 3): an event woven in
+    // between takes no number, or every divider after it lands one task early
+    // and a task dropped under Afternoon springs back into the morning (Dec 17 2026).
     for (const x of seq) {
+      if (x.classList?.contains('pl-wev')) continue;
       const id = x.dataset?.task || x.id;
       if (id?.startsWith('part:')) parts[id.slice(5)] = n + 0.5;
       else n += 1;
